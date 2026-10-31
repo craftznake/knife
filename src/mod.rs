@@ -1,4 +1,10 @@
+pub mod aliases;
 pub mod args;
+pub mod aws_profiles;
 pub mod commands;
+pub mod fsutil;
+pub mod hc;
+pub mod kubeconfig;
 pub mod recents;
+pub mod sessions;
 pub mod shells;

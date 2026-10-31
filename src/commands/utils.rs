@@ -2,6 +2,18 @@ use std::io::{self, Read};
 
 use chrono::DateTime;
 
+use super::Output;
+
+/// Restore dialoguer's cursor when the picker is interrupted.
+pub fn setup_ctrlc(output: &Output) {
+    if let Err(e) = ctrlc::set_handler(move || {
+        let term = console::Term::stdout();
+        let _ = term.show_cursor();
+    }) {
+        output.stderr(&format!("failed to setup ctrl_c handler. {e:?}"));
+    }
+}
+
 pub fn token_or_stdin_parser(s: &str) -> Result<String, String> {
     if s == "-" {
         let mut buffer_bytes = Vec::new();

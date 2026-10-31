@@ -1,0 +1,239 @@
+use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, TableStyle};
+use serde::Serialize;
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use crate::{
+    aliases::{self, Alias},
+    aws_profiles,
+    commands::{
+        CommandHandler, Output,
+        alias::arg::{Add, AliasCommand, AliasSubCommand, Ls, Show},
+    },
+    kubeconfig,
+};
+
+pub struct AliasHandler {
+    cmd: AliasCommand,
+}
+
+impl AliasHandler {
+    pub fn new(cmd: AliasCommand) -> Self {
+        Self { cmd }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct AliasView {
+    name: String,
+    aws_config: Option<String>,
+    kubeconfig: Option<String>,
+    profiles: Vec<String>,
+    current_context: Option<String>,
+    contexts: Vec<String>,
+}
+
+impl AliasView {
+    fn from_alias(alias: &Alias) -> Self {
+        let profiles = alias
+            .aws_config
+            .as_ref()
+            .and_then(|path| aws_profiles::sso_profiles_from(path).ok())
+            .map(|profiles| profiles.into_iter().map(|profile| profile.name).collect())
+            .unwrap_or_default();
+
+        let info = alias
+            .kubeconfig
+            .as_ref()
+            .and_then(|path| kubeconfig::inspect(path).ok());
+
+        Self {
+            name: alias.name.clone(),
+            aws_config: alias
+                .aws_config
+                .as_ref()
+                .map(|path| path.display().to_string()),
+            kubeconfig: alias
+                .kubeconfig
+                .as_ref()
+                .map(|path| path.display().to_string()),
+            profiles,
+            current_context: info.as_ref().and_then(|info| info.current_context.clone()),
+            contexts: info.map(|info| info.contexts).unwrap_or_default(),
+        }
+    }
+}
+
+impl CommandHandler for AliasHandler {
+    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+        let output = Output::new(false);
+        match self.cmd.command {
+            AliasSubCommand::Ls(Ls { json }) => {
+                let views: Vec<AliasView> =
+                    aliases::list().iter().map(AliasView::from_alias).collect();
+                if json {
+                    output.stdout(&serde_json::to_string_pretty(&views)?);
+                } else {
+                    output.stdout(&render(&views));
+                }
+                Ok(output)
+            }
+            AliasSubCommand::Show(Show { name, json }) => {
+                let alias =
+                    aliases::find(&name).ok_or_else(|| format!("alias '{name}' not found"))?;
+                let view = AliasView::from_alias(&alias);
+                if json {
+                    output.stdout(&serde_json::to_string_pretty(&view)?);
+                } else {
+                    output.stdout(&render(std::slice::from_ref(&view)));
+                }
+                Ok(output)
+            }
+            AliasSubCommand::Add(Add {
+                name,
+                profile,
+                force,
+            }) => {
+                add(&output, &name, profile.as_deref(), force)?;
+                Ok(output)
+            }
+        }
+    }
+}
+
+fn add(
+    output: &Output,
+    name: &str,
+    profile: Option<&str>,
+    force: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !aliases::valid_name(name) {
+        return Err(format!("invalid alias name '{name}'").into());
+    }
+
+    let path = aliases::aws_config_path_for(name);
+    if path.exists() && !force {
+        return Err(format!(
+            "alias '{name}' already exists at {} (use --force to configure it again)",
+            path.display()
+        )
+        .into());
+    }
+    if !path.exists() {
+        create_private(&path)?;
+        output.stderr(&format!("created {}", path.display()));
+    }
+
+    output.stderr(&format!(
+        "running `aws configure sso` with AWS_CONFIG_FILE={}",
+        path.display()
+    ));
+    let mut command = Command::new("aws");
+    command.arg("configure").arg("sso");
+    if let Some(profile) = profile {
+        command.arg("--profile").arg(profile);
+    }
+    let status = command
+        .env("AWS_CONFIG_FILE", &path)
+        .status()
+        .map_err(|err| format!("failed to run `aws configure sso`: {err}"))?;
+    if !status.success() {
+        return Err(format!("`aws configure sso` failed with code: {status}").into());
+    }
+
+    output.stderr(&format!("alias '{name}' is ready"));
+    println!("{name}");
+    Ok(())
+}
+
+fn create_private(path: &Path) -> std::io::Result<()> {
+    let Some(parent) = path.parent() else {
+        return Err(std::io::Error::other("alias path has no parent"));
+    };
+    fs::create_dir_all(parent)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(
+        format!(
+            "# alias {} — generated by knife alias add\n# profiles will be appended by `aws configure sso`\n",
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("unknown")
+        )
+        .as_bytes(),
+    )?;
+    file.sync_all()
+}
+
+fn render(views: &[AliasView]) -> String {
+    if views.is_empty() {
+        return format!(
+            "No aliases found under {} or {}",
+            aliases::aws_alias_dir().display(),
+            aliases::kube_alias_dir().display()
+        );
+    }
+
+    let mut table = Table::new();
+    table.load_style(
+        TableStyle::new()
+            .header_separator(LineStyle::new('├', '─', '┼', '┤'))
+            .header_lines(ContentLineStyle::new('│', '│', '│'))
+            .content_lines(ContentLineStyle::new('│', '│', '│'))
+            .top_border(LineStyle::new('┌', '─', '┬', '┐'))
+            .bottom_border(LineStyle::new('└', '─', '┴', '┘')),
+    );
+    table.set_content_arrangement(ContentArrangement::Dynamic);
+    table.set_header(vec![
+        Cell::new("ALIAS"),
+        Cell::new("AWS CONFIG"),
+        Cell::new("KUBECONFIG"),
+        Cell::new("PROFILES"),
+        Cell::new("CURRENT CONTEXT"),
+    ]);
+
+    for view in views {
+        table.add_row(vec![
+            Cell::new(&view.name),
+            Cell::new(path_or_dash(&view.aws_config)),
+            Cell::new(path_or_dash(&view.kubeconfig)),
+            Cell::new(view.profiles.len()),
+            Cell::new(display(view.current_context.as_deref())),
+        ]);
+    }
+
+    format!("{table}\n\nStart a pinned shell with `knife aws login --alias <alias>`.")
+}
+
+fn path_or_dash(value: &Option<String>) -> String {
+    value
+        .as_deref()
+        .map(shorten)
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn shorten(path: &str) -> String {
+    let Some(home) = std::env::var_os("HOME") else {
+        return path.to_string();
+    };
+    let home = PathBuf::from(home);
+    let path = Path::new(path);
+    match path.strip_prefix(&home) {
+        Ok(relative) => format!("~/{}", relative.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+fn display(value: Option<&str>) -> String {
+    value.map(str::to_string).unwrap_or_else(|| "-".to_string())
+}

@@ -200,7 +200,11 @@ fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
         "AvailabilityZones": ["us-east-1a", "us-east-1b"]
     });
     let table = render(&asg, OutputFormat::Table, ResourceKind::Asg).unwrap();
-    assert_eq!(table.lines().count(), 3, "header, rule, and one record");
+    assert_eq!(
+        table.lines().count(),
+        5,
+        "top border, header, rule, record, bottom border"
+    );
     assert!(table.contains("NAME") && table.contains("CAPACITY"));
     assert!(table.contains('│'));
     assert_eq!(table.matches("stg-api-gateway").count(), 1);
@@ -216,7 +220,7 @@ fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
 
     let ec2 = json!({"InstanceId":"i-1","Name":"api","State":"running","InstanceType":"t3.small","PrivateIpAddress":"10.0.0.1","PublicIpAddress":"203.0.113.1","AvailabilityZone":"us-east-1a","Tags":{"Name":"api"}});
     let table = render(&ec2, OutputFormat::Table, ResourceKind::Ec2).unwrap();
-    assert!(table.lines().next().unwrap().contains("ID"));
+    assert!(table.lines().nth(1).unwrap().contains("ID"));
     assert!(table.contains("i-1") && table.contains("api") && table.contains("running"));
     let wide = render(&ec2, OutputFormat::Wide, ResourceKind::Ec2).unwrap();
     assert!(
@@ -225,7 +229,7 @@ fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
 
     let elb = json!({"Name":"api","Arn":"arn:aws:elasticloadbalancing:us-east-1:123:loadbalancer/app/api/abc","Scheme":"internet-facing","DNSName":"api.example.com","Listeners":["https","http"]});
     let table = render(&elb, OutputFormat::Table, ResourceKind::Elb).unwrap();
-    assert!(table.lines().next().unwrap().contains("SCHEME"));
+    assert!(table.lines().nth(1).unwrap().contains("SCHEME"));
     assert!(table.contains("internet-facing") && table.contains("api.example.com"));
     assert!(
         render(&elb, OutputFormat::Wide, ResourceKind::Elb)
@@ -235,7 +239,7 @@ fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
 
     let listener = json!({"Protocol":"HTTPS","Port":443,"TargetGroupArn":"arn:aws:elasticloadbalancing:us-east-1:123:targetgroup/api/abc","Arn":"arn:aws:elasticloadbalancing:us-east-1:123:listener/app/api/abc/xyz"});
     let table = render(&listener, OutputFormat::Table, ResourceKind::ElbListeners).unwrap();
-    assert!(table.lines().next().unwrap().contains("PROTOCOL"));
+    assert!(table.lines().nth(1).unwrap().contains("PROTOCOL"));
     assert!(table.contains("HTTPS") && table.contains("443") && table.contains("abc"));
     assert!(
         render(&listener, OutputFormat::Wide, ResourceKind::ElbListeners)
@@ -245,13 +249,13 @@ fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
 
     let rule = json!({"Priority":"10","Actions":[{"Type":"forward","Config":{"arn:aws:elasticloadbalancing:us-east-1:123:targetgroup/api/abc":"1"}}],"Conditions":{"host-header":"api.example.com"},"Arn":"arn:aws:elasticloadbalancing:us-east-1:123:listener-rule/app/api/abc/xyz"});
     let table = render(&rule, OutputFormat::Table, ResourceKind::ElbRules).unwrap();
-    assert!(table.lines().next().unwrap().contains("PRIORITY"));
+    assert!(table.lines().nth(1).unwrap().contains("PRIORITY"));
     assert!(table.contains("forward -> abc"));
     assert!(!table.contains("arn:aws:"));
 
     let route53 = json!({"hosted_zone":{},"records":[{"Name":"api.example.com.","Type":"A","TTL":60,"Values":["192.0.2.1","192.0.2.2"]}]});
     let table = render(&route53, OutputFormat::Table, ResourceKind::Route53).unwrap();
-    assert!(table.lines().next().unwrap().contains("VALUE"));
+    assert!(table.lines().nth(1).unwrap().contains("VALUE"));
     assert!(table.contains("api.example.com."));
     assert!(table.contains("192.0.2.1") && table.contains("192.0.2.2"));
     assert!(!table.contains("…(+"));

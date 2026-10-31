@@ -1,12 +1,21 @@
+mod aliases;
 mod args;
+mod aws_profiles;
 mod commands;
+mod fsutil;
+mod hc;
+mod kubeconfig;
 mod recents;
+mod sessions;
 mod shells;
 
 use args::{Command, KnifeArgs};
 use clap::{CommandFactory, Parser};
 
-use crate::commands::{AWSHandler, Base64Handler, CommandHandler, EchoHandler, JWTHandler};
+use crate::commands::{
+    AWSHandler, AliasHandler, Base64Handler, CommandHandler, EchoHandler, JWTHandler, KubeHandler,
+    SessionHandler,
+};
 
 #[tokio::main]
 async fn main() {
@@ -57,6 +66,42 @@ async fn main() {
         Command::Aws(aws_cmd) => {
             let aws_handler = AWSHandler::new(aws_cmd);
             match aws_handler.execute().await {
+                Ok(_output) => {
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Command::Alias(alias_cmd) => {
+            let alias_handler = AliasHandler::new(alias_cmd);
+            match alias_handler.execute().await {
+                Ok(_output) => {
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Command::Kube(kube_cmd) => {
+            let kube_handler = KubeHandler::new(kube_cmd);
+            match kube_handler.execute().await {
+                Ok(_output) => {
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Command::Session(session_cmd) => {
+            let session_handler = SessionHandler::new(session_cmd);
+            match session_handler.execute().await {
                 Ok(_output) => {
                     std::process::exit(0);
                 }

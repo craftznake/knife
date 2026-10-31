@@ -2,8 +2,7 @@ use clap_complete::{ArgValueCompleter, engine::CompletionCandidate};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -85,33 +84,7 @@ fn record_at(path: &Path, profile: &str, account_id: &str, resource: &str, ident
     let Ok(contents) = serde_json::to_vec(&RecentFile { entries }) else {
         return;
     };
-    let Some(parent) = path.parent() else { return };
-    if fs::create_dir_all(parent).is_err() {
-        return;
-    }
-    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-    let result = (|| {
-        let mut options = OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&temp)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        }
-        file.write_all(&contents)?;
-        file.sync_all()?;
-        fs::rename(&temp, path)?;
-        Ok::<(), std::io::Error>(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
+    let _ = crate::fsutil::write_private(path, &contents);
 }
 
 pub fn candidates(resource: &str, active_profile: Option<&str>) -> Vec<(String, Option<String>)> {

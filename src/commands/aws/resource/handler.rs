@@ -195,9 +195,7 @@ impl AWSCommand {
         ) {
             let command = match std::mem::replace(
                 &mut self.command,
-                AWSSubCommand::Login(crate::commands::aws::login::arg::AWSLoginCommand {
-                    profile: None,
-                }),
+                AWSSubCommand::Login(crate::commands::aws::login::arg::AWSLoginCommand::default()),
             ) {
                 command @ (AWSSubCommand::Get(_)
                 | AWSSubCommand::Describe(_)

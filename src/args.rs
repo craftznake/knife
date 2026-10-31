@@ -1,5 +1,8 @@
 use crate::{
-    commands::{AWSCommand, Base64Command, EchoCommand, JWTCommand},
+    commands::{
+        AWSCommand, AliasCommand, Base64Command, EchoCommand, JWTCommand, KubeCommand,
+        SessionCommand,
+    },
     shells::Shell,
 };
 use clap::{Args, CommandFactory, Parser, Subcommand};
@@ -23,6 +26,12 @@ pub enum Command {
     Base64(Base64Command),
     /// AWS command - works with aws components
     Aws(AWSCommand),
+    /// Alias command - inspect and register AWS/kubeconfig aliases
+    Alias(AliasCommand),
+    /// Kube command - inspect and switch the active kubeconfig context
+    Kube(KubeCommand),
+    /// Session command - inspect knife-pinned AWS sessions
+    Session(SessionCommand),
     /// Generate shell completion scripts.
     Completion(CompletionCommand),
 }

@@ -2,10 +2,7 @@ use aws_config::{BehaviorVersion, Region, SdkConfig};
 
 use crate::commands::{
     AWSCommand, CommandHandler, Output,
-    aws::{
-        arg::{AWSHandlerCommand, GlobalOptions},
-        login::handler::{load_last_profile, load_last_region},
-    },
+    aws::arg::{AWSHandlerCommand, GlobalOptions},
 };
 
 pub struct AWSHandler {
@@ -90,12 +87,10 @@ impl CommandHandler for AWSHandler {
             .map(|(command, _)| command)
             .unwrap_or_else(|| command.into());
 
-        if let AWSHandlerCommand::Login(sso_cmd) = command {
-            // SSO login doesn't require credentials
-            let _ = sso_cmd.execute(verbose).await;
-            let output = Output::new(verbose);
-            output.stderr("SSO login completed");
-            return Ok(output);
+        if let AWSHandlerCommand::Login(login_cmd) = command {
+            // SSO login doesn't require credentials; it may also `exec` a
+            // pinned shell, in which case this never returns.
+            return login_cmd.execute(verbose).await;
         }
 
         let selected_profile = profile.clone();
@@ -124,7 +119,6 @@ impl CommandHandler for AWSHandler {
             let active_profile = _requested_profile
                 .or_else(|| profile.clone())
                 .or_else(|| std::env::var("AWS_PROFILE").ok())
-                .or_else(load_last_profile)
                 .unwrap_or_else(|| "default".to_string());
             if is_read && let Some(account_id) = account_id(&sdk_config).await {
                 crate::recents::record(&active_profile, &account_id, resource, &identifier);
@@ -148,9 +142,8 @@ impl AWSHandler {
         let mut config_loader = aws_config::defaults(BehaviorVersion::latest());
         // Profile selection priority:
         // 1. Explicit --profile flag
-        // 2. AWS_PROFILE environment variable
-        // 3. Last used profile (from knife config)
-        // 4. Default profile
+        // 2. AWS_PROFILE environment variable (set by `knife aws login`)
+        // 3. AWS SDK default profile
         let selected_profile = if let Some(profile_name) = &profile {
             if verbose {
                 eprintln!("Using profile from --profile flag: {}", profile_name);
@@ -161,14 +154,6 @@ impl AWSHandler {
                 eprintln!("Using profile from AWS_PROFILE env: {}", env_profile);
             }
             Some(env_profile)
-        } else if let Some(last_profile) = load_last_profile() {
-            if verbose {
-                eprintln!(
-                    "Using last used profile from knife config: {}",
-                    last_profile
-                );
-            }
-            Some(last_profile)
         } else {
             if verbose {
                 eprintln!("No profile specified, using default AWS profile");
@@ -182,9 +167,8 @@ impl AWSHandler {
 
         // Region selection priority:
         // 1. Explicit --region flag
-        // 2. AWS_REGION environment variable
-        // 3. Last used region (from knife config)
-        // 4. Profile's configured region (AWS SDK handles this)
+        // 2. AWS_REGION environment variable (set by `knife aws login`)
+        // 3. Profile's configured region (AWS SDK handles this)
         let selected_region = if let Some(region_str) = region {
             if verbose {
                 eprintln!("Using region from --region flag: {}", region_str);
@@ -195,11 +179,6 @@ impl AWSHandler {
                 eprintln!("Using region from AWS_REGION env: {}", env_region);
             }
             Some(env_region)
-        } else if let Some(last_region) = load_last_region() {
-            if verbose {
-                eprintln!("Using last used region from knife config: {}", last_region);
-            }
-            Some(last_region)
         } else {
             if verbose {
                 eprintln!("Using region from profile config");

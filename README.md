@@ -38,6 +38,142 @@ A Rust-based CLI tool which includes my daily development tools/toils.
     knife echo --debug # this will start echo server
     ```
 
+## AWS / Kubernetes aliases
+
+Knife is alias-centric. An **alias** is one environment (for example `grab-stg`)
+and owns one split AWS config plus one split kubeconfig:
+
+```text
+~/.aws/conf.d/<alias>.conf    # sso-session + profiles for this alias
+~/.kube/conf.d/<alias>.yaml   # clusters/contexts for this alias
+```
+
+The directories are the registry: adding `<alias>.conf` or `<alias>.yaml`
+registers the alias. Profiles and clusters stay grouped under the alias that
+represents their account/tier.
+
+```bash
+knife alias ls                       # aliases, profile counts, current context
+knife alias ls --json
+knife alias show grab-stg
+knife alias add grab-stg             # runs `aws configure sso` against the alias file
+knife alias add grab-stg --profile grab-stg-mesh
+```
+
+`knife alias add` is just `aws configure sso` with `AWS_CONFIG_FILE` pointed at
+`~/.aws/conf.d/<alias>.conf`, so credentials/SSO sessions stay in the normal
+AWS cache while profiles are written into the alias file.
+
+### Pinned sessions
+
+`knife aws login` authenticates an SSO profile and pins the whole alias context
+to the current pane by spawning a shell (aws-vault style):
+
+```bash
+knife aws login                                  # pick alias, then profile
+knife aws login grab-stg                         # pick profile within alias
+knife aws login --alias grab-stg --profile grab-stg-mesh
+knife aws login grab-stg --context <kube-context> # pin a non-default context
+```
+
+What it does:
+
+1. Resolves the alias from `--alias`/the positional argument, the profile's
+   owning alias file, or an interactive picker.
+2. Checks `~/.aws/sso/cache` for an unexpired access token for that profile.
+   If one exists, the browser round trip is skipped; otherwise it runs
+   `aws sso login --profile <name>` with `AWS_CONFIG_FILE` set to the alias file.
+3. Records the session in `~/.knife/sessions/<id>.json`.
+4. `exec`s `$SHELL` with the alias pinned (or, with `--hc`, starts a persistent
+   hc terminal and attaches to it):
+
+   | Variable | Value |
+   | --- | --- |
+   | `AWS_CONFIG_FILE` | `~/.aws/conf.d/<alias>.conf` |
+   | `AWS_PROFILE` | selected profile |
+   | `AWS_REGION` / `AWS_DEFAULT_REGION` | profile/alias region |
+   | `KUBECONFIG` | `~/.kube/conf.d/<alias>.yaml` |
+   | `KNIFE_ALIAS` | alias name |
+   | `KNIFE_SESSION_ID` | session id |
+
+   Inherited static credentials (`AWS_ACCESS_KEY_ID`, `AWS_SESSION_TOKEN`, …)
+   are removed so the alias profile always wins. If the alias has no
+   kubeconfig, `KUBECONFIG` is cleared instead of leaking another alias'
+   clusters.
+
+Exit the shell to leave a plain session. With `--hc`, Ctrl+\ detaches and the
+session keeps running; exit the shell to end it. Everything inside it — `knife aws …`,
+`aws`, `kubectl`, `terraform`, SDKs — sees the same alias, profile, region and
+kubeconfig. Starship's `[aws]` module shows the profile because it reads
+`AWS_PROFILE`.
+
+`--context` does not edit the alias kubeconfig. Knife writes a private copy to
+`~/.knife/sessions/<id>.kubeconfig` with `current-context` changed, so two panes
+can use different clusters from the same alias.
+
+Non-interactive use stays scriptable: when stdin is not a TTY (or with
+`--no-shell`) knife prints the resolved alias/profile/region/paths as JSON
+instead of execing a shell.
+
+```bash
+knife aws login --alias grab-stg --no-shell
+knife aws login --profile grab-stg-mesh --no-shell
+knife aws login --alias grab-stg --shell zsh
+knife session ls                            # live pinned sessions
+knife session ls --json                     # machine-readable
+```
+
+#### Persistent sessions with `hc`
+
+`--hc` runs the pinned shell in a herdr-core terminal instead of `exec`ing it
+in the current pane. `hc` (herdr-core) is optional; knife only calls it when
+you ask for an hc-backed session.
+
+```bash
+knife aws login grab-stg --profile grab-stg-mesh --hc
+# Ctrl+\ detaches; the shell keeps running.
+
+knife session switch              # fuzzy picker over live hc sessions
+knife session switch 86436        # by session id
+knife session switch grab-stg     # by alias/profile (picker if ambiguous)
+knife session switch t3           # by hc address
+```
+
+`hc` labels each terminal with `knife.managed=1` plus the session id, alias,
+profile, region, context and paths. `knife session ls` discovers those
+terminals even if the local session record was lost, and shows their hc
+address in the `HC` column.
+
+Plain sessions (without `--hc`) are still bound to the pane that started them:
+an already-running shell cannot be re-parented into another terminal. Use
+tmux/herdr panes to switch those; `knife session switch` only attaches to
+hc-backed sessions.
+
+### Switching kube context inside a session
+
+The pinned shell has `KUBECONFIG` set, so knife can operate on the same file:
+
+```bash
+knife kube current                    # context + effective namespace
+knife kube current --json
+knife kube ls                         # contexts in the active kubeconfig
+knife kube use <context>              # switch context
+knife kube ns <namespace>             # set namespace on the current context
+knife kube use --kubeconfig <path> <context>  # explicit file
+```
+
+`knife kube use` edits the active kubeconfig. If the session was started with
+`--context`, that is the private `~/.knife/sessions/<id>.kubeconfig`, so the
+alias file stays untouched. Starship reads the same file on every prompt, so
+the cluster/context/namespace segment updates immediately.
+
+There is no shared "last alias/profile" state file: the context lives in the
+environment of the pane that logged in. Pass `--alias`/`--profile` for one-off
+commands that need a different identity.
+
+Override the discovery directories with `KNIFE_AWS_ALIAS_DIR`,
+`KNIFE_KUBE_ALIAS_DIR`, `KNIFE_AWS_DIR` or `KNIFE_KUBE_DIR`.
+
 ## Development Setup
 
 This project uses Nix for reproducible development environments.
