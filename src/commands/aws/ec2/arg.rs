@@ -2,7 +2,7 @@ use clap::{Args, Subcommand};
 
 /// Operate on EC2 instances.
 #[derive(Debug, Args)]
-pub struct AWSEC2Command {
+pub struct AwsEC2Command {
     /// EC2 operation to execute.
     #[command(subcommand)]
     pub command: EC2SubCommand,

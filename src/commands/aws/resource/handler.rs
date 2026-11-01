@@ -1,20 +1,20 @@
 use super::{
     super::{
-        arg::{AWSCommand, AWSHandlerCommand, AWSSubCommand, OutputFormat},
+        arg::{AwsCommand, AwsHandlerCommand, AwsSubCommand, OutputFormat},
         asg::arg::{
-            ASGSubCommand, AWSASGCommand, AttachInstancesArg, DetachInstancesArg, ScaleArg,
+            AsgSubCommand, AttachInstancesArg, AwsAsgCommand, DetachInstancesArg, ScaleArg,
         },
-        ec2::arg::{AWSEC2Command, DescribeArg, EC2SubCommand, SearchArg, TerminateArg},
-        elb::arg::{AWSElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
-        route53::arg::{AWSRoute53Command, Route53SubCommand},
+        ec2::arg::{AwsEC2Command, DescribeArg, EC2SubCommand, SearchArg, TerminateArg},
+        elb::arg::{AwsElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
+        route53::arg::{AwsRoute53Command, Route53SubCommand},
     },
     arg::*,
 };
-impl AWSResourceCommand {
+impl AwsResourceCommand {
     pub fn into_handler(
         self,
         output_format: OutputFormat,
-    ) -> Result<(AWSHandlerCommand, OutputFormat), String> {
+    ) -> Result<(AwsHandlerCommand, OutputFormat), String> {
         let (command, format) = match self.into_verb() {
             ResourceVerb::Get(get) => match get.resource {
                 GetKind::Ec2(args) => {
@@ -60,14 +60,14 @@ impl AWSResourceCommand {
                         state: args.state,
                     };
                     (
-                        AWSHandlerCommand::Ec2(AWSEC2Command {
+                        AwsHandlerCommand::Ec2(AwsEC2Command {
                             command: EC2SubCommand::Get(search.normalize()?),
                         }),
                         output_format,
                     )
                 }
                 GetKind::Elb(args) => (
-                    AWSHandlerCommand::Elb(AWSElbCommand {
+                    AwsHandlerCommand::Elb(AwsElbCommand {
                         command: ElbSubCommand::Get(GetArg {
                             name: args.name.unwrap_or_default(),
                             num: args.limit,
@@ -77,7 +77,7 @@ impl AWSResourceCommand {
                     output_format,
                 ),
                 GetKind::ElbListener(args) => (
-                    AWSHandlerCommand::Elb(AWSElbCommand {
+                    AwsHandlerCommand::Elb(AwsElbCommand {
                         command: ElbSubCommand::GetListeners(GetListenersArg {
                             loadbalancer_arn: args.arn,
                         }),
@@ -85,7 +85,7 @@ impl AWSResourceCommand {
                     output_format,
                 ),
                 GetKind::ElbRule(args) => (
-                    AWSHandlerCommand::Elb(AWSElbCommand {
+                    AwsHandlerCommand::Elb(AwsElbCommand {
                         command: ElbSubCommand::GetRules(GetRulesArg {
                             listener_arn: args.arn,
                             num: args.limit,
@@ -105,14 +105,14 @@ impl AWSResourceCommand {
                     output_format,
                 ),
                 GetKind::Asg(args) => (
-                    AWSHandlerCommand::Asg(AWSASGCommand {
+                    AwsHandlerCommand::Asg(AwsAsgCommand {
                         name: args.name,
-                        command: ASGSubCommand::Get,
+                        command: AsgSubCommand::Get,
                     }),
                     output_format,
                 ),
                 GetKind::Route53(args) => (
-                    AWSHandlerCommand::Route53(AWSRoute53Command {
+                    AwsHandlerCommand::Route53(AwsRoute53Command {
                         command: Route53SubCommand::Get {
                             domain: args.domain,
                         },
@@ -122,7 +122,7 @@ impl AWSResourceCommand {
             },
             ResourceVerb::Describe(args) => match args.resource {
                 DescribeKind::Ec2(args) => (
-                    AWSHandlerCommand::Ec2(AWSEC2Command {
+                    AwsHandlerCommand::Ec2(AwsEC2Command {
                         command: EC2SubCommand::Describe(DescribeArg { id: args.id }),
                     }),
                     output_format,
@@ -130,7 +130,7 @@ impl AWSResourceCommand {
             },
             ResourceVerb::Delete(args) => match args.resource {
                 DeleteKind::Ec2(args) => (
-                    AWSHandlerCommand::Ec2(AWSEC2Command {
+                    AwsHandlerCommand::Ec2(AwsEC2Command {
                         command: EC2SubCommand::Terminate(TerminateArg {
                             instance_id: args.id,
                             yes: args.yes,
@@ -141,9 +141,9 @@ impl AWSResourceCommand {
             },
             ResourceVerb::Scale(args) => match args.resource {
                 ScaleKind::Asg(args) => (
-                    AWSHandlerCommand::Asg(AWSASGCommand {
+                    AwsHandlerCommand::Asg(AwsAsgCommand {
                         name: args.name,
-                        command: ASGSubCommand::Scale(ScaleArg {
+                        command: AsgSubCommand::Scale(ScaleArg {
                             min_size: args.min_size,
                             max_size: args.max_size,
                             desired_capacity: args.desired_capacity,
@@ -155,9 +155,9 @@ impl AWSResourceCommand {
             },
             ResourceVerb::Attach(args) => match args.resource {
                 AttachKind::Asg(args) => (
-                    AWSHandlerCommand::Asg(AWSASGCommand {
+                    AwsHandlerCommand::Asg(AwsAsgCommand {
                         name: args.name,
-                        command: ASGSubCommand::AttachInstances(AttachInstancesArg {
+                        command: AsgSubCommand::AttachInstances(AttachInstancesArg {
                             ids: args.ids,
                         }),
                     }),
@@ -166,9 +166,9 @@ impl AWSResourceCommand {
             },
             ResourceVerb::Detach(args) => match args.resource {
                 DetachKind::Asg(args) => (
-                    AWSHandlerCommand::Asg(AWSASGCommand {
+                    AwsHandlerCommand::Asg(AwsAsgCommand {
                         name: args.name,
-                        command: ASGSubCommand::DetachInstances(DetachInstancesArg {
+                        command: AsgSubCommand::DetachInstances(DetachInstancesArg {
                             ids: args.ids,
                             replace: args.replace,
                             yes: args.yes,
@@ -182,43 +182,43 @@ impl AWSResourceCommand {
     }
 }
 
-impl AWSCommand {
+impl AwsCommand {
     pub fn normalize_resource(&mut self) -> Result<(), String> {
         if matches!(
             self.command,
-            AWSSubCommand::Get(_)
-                | AWSSubCommand::Describe(_)
-                | AWSSubCommand::Delete(_)
-                | AWSSubCommand::Scale(_)
-                | AWSSubCommand::Attach(_)
-                | AWSSubCommand::Detach(_)
+            AwsSubCommand::Get(_)
+                | AwsSubCommand::Describe(_)
+                | AwsSubCommand::Delete(_)
+                | AwsSubCommand::Scale(_)
+                | AwsSubCommand::Attach(_)
+                | AwsSubCommand::Detach(_)
         ) {
             let command = match std::mem::replace(
                 &mut self.command,
-                AWSSubCommand::Login(crate::commands::aws::login::arg::AWSLoginCommand::default()),
+                AwsSubCommand::Login(crate::commands::aws::login::arg::AwsLoginCommand::default()),
             ) {
-                command @ (AWSSubCommand::Get(_)
-                | AWSSubCommand::Describe(_)
-                | AWSSubCommand::Delete(_)
-                | AWSSubCommand::Scale(_)
-                | AWSSubCommand::Attach(_)
-                | AWSSubCommand::Detach(_)) => command,
+                command @ (AwsSubCommand::Get(_)
+                | AwsSubCommand::Describe(_)
+                | AwsSubCommand::Delete(_)
+                | AwsSubCommand::Scale(_)
+                | AwsSubCommand::Attach(_)
+                | AwsSubCommand::Detach(_)) => command,
                 other => {
                     self.command = other;
                     return Ok(());
                 }
             };
             let verb = match command {
-                AWSSubCommand::Get(value) => ResourceVerb::Get(value),
-                AWSSubCommand::Describe(value) => ResourceVerb::Describe(value),
-                AWSSubCommand::Delete(value) => ResourceVerb::Delete(value),
-                AWSSubCommand::Scale(value) => ResourceVerb::Scale(value),
-                AWSSubCommand::Attach(value) => ResourceVerb::Attach(value),
-                AWSSubCommand::Detach(value) => ResourceVerb::Detach(value),
+                AwsSubCommand::Get(value) => ResourceVerb::Get(value),
+                AwsSubCommand::Describe(value) => ResourceVerb::Describe(value),
+                AwsSubCommand::Delete(value) => ResourceVerb::Delete(value),
+                AwsSubCommand::Scale(value) => ResourceVerb::Scale(value),
+                AwsSubCommand::Attach(value) => ResourceVerb::Attach(value),
+                AwsSubCommand::Detach(value) => ResourceVerb::Detach(value),
                 _ => unreachable!(),
             };
             let (command, format) =
-                AWSResourceCommand::from_verb(verb).into_handler(self.output_format)?;
+                AwsResourceCommand::from_verb(verb).into_handler(self.output_format)?;
             self.handler_command = Some((command, format));
             self.output_format = format;
         }

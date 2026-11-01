@@ -6,7 +6,7 @@ use crate::commands::Output;
 use crate::commands::aws::asg::arg::AttachInstancesArg;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    asg::arg::{ASGSubCommand, AWSASGCommand, DetachInstancesArg, ScaleArg},
+    asg::arg::{AsgSubCommand, AwsAsgCommand, DetachInstancesArg, ScaleArg},
     error::{
         handle_construction_failure, handle_dispatch_failure, handle_response_error,
         handle_service_error, handle_timeout_error, handle_unknown_error,
@@ -14,15 +14,15 @@ use crate::commands::aws::{
 };
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
-impl AWSASGCommand {
+impl AwsAsgCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
         let name = self.name.clone();
         match self.command {
-            ASGSubCommand::Get => self.get_asg(&client, &opts, &name).await,
-            ASGSubCommand::Scale(args) => args.execute(name, &client, &opts).await,
-            ASGSubCommand::DetachInstances(args) => args.execute(name, &client, &opts).await,
-            ASGSubCommand::AttachInstances(args) => args.execute(name, &client, &opts).await,
+            AsgSubCommand::Get => self.get_asg(&client, &opts, &name).await,
+            AsgSubCommand::Scale(args) => args.execute(name, &client, &opts).await,
+            AsgSubCommand::DetachInstances(args) => args.execute(name, &client, &opts).await,
+            AsgSubCommand::AttachInstances(args) => args.execute(name, &client, &opts).await,
         }
     }
 
@@ -106,7 +106,7 @@ async fn get_asg_details(client: &Client, asg_name: &str, verbose: bool) -> Resu
                 }
                 _ => handle_unknown_error(&err, "get ASG details", false),
             };
-            Err(error_msg.into())
+            Err(error_msg)
         }
     }
 }
@@ -144,10 +144,10 @@ impl AutoScalingGroupExt for AutoScalingGroup {
         }
 
         // Add VPC zone identifier
-        if let Some(vpc_zone_id) = self.vpc_zone_identifier() {
-            if !vpc_zone_id.is_empty() {
-                record_json["VPCZoneIdentifier"] = json!(vpc_zone_id);
-            }
+        if let Some(vpc_zone_id) = self.vpc_zone_identifier()
+            && !vpc_zone_id.is_empty()
+        {
+            record_json["VPCZoneIdentifier"] = json!(vpc_zone_id);
         }
 
         // Add instance details
@@ -313,8 +313,8 @@ impl AutoScalingGroupExt for AutoScalingGroup {
                         region, region, urlencoding::encode(name)
                     );
                 }
-            }
-            format!("https://console.aws.amazon.com/ec2/home#AutoScalingGroups:")
+            };
+            "https://console.aws.amazon.com/ec2/home#AutoScalingGroups:".to_string()
         })
     }
 }
@@ -327,18 +327,18 @@ impl ScaleArg {
         opts: &GlobalOptions,
     ) -> Result<Output, Box<dyn std::error::Error>> {
         if name.is_empty() {
-            return Err(format!("Error: Invalid ASG name.").into());
+            return Err("Error: Invalid ASG name.".into());
         }
 
         // Validate min/max size relationship
-        if let (Some(min), Some(max)) = (self.min_size, self.max_size) {
-            if min > max {
-                return Err(format!(
-                    "Error: Min size ({}) cannot be greater than max size ({}).",
-                    min, max
-                )
-                .into());
-            }
+        if let (Some(min), Some(max)) = (self.min_size, self.max_size)
+            && min > max
+        {
+            return Err(format!(
+                "Error: Min size ({}) cannot be greater than max size ({}).",
+                min, max
+            )
+            .into());
         }
 
         let output = Output::new(opts.verbose);
@@ -453,7 +453,7 @@ impl DetachInstancesArg {
                         .activities()
                         .iter()
                         .map(|activity| {
-                            return json!({
+                            json!({
                                 "description": activity.description(),
                                 "id": activity.activity_id(),
                                 "cause": activity.cause(),
@@ -462,7 +462,7 @@ impl DetachInstancesArg {
                                     activity.end_time().map(|dt|{dt.to_string()}).unwrap_or("N/A".to_string()),
                                 ),
                                 "status": activity.status_message()
-                            });
+                            })
                         })
                         .collect::<Vec<Value>>()
                 );

@@ -3,7 +3,7 @@ use clap::{Args, Subcommand};
 use crate::commands::utils;
 /// Operate on Elastic Load Balancing resources.
 #[derive(Debug, Args)]
-pub struct AWSElbCommand {
+pub struct AwsElbCommand {
     /// Load balancer operation to execute.
     #[command(subcommand)]
     pub command: ElbSubCommand,

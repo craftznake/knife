@@ -9,18 +9,18 @@ pub mod session;
 pub mod utils;
 
 pub use alias::arg::AliasCommand;
-pub use aws::arg::AWSCommand;
+pub use aws::arg::AwsCommand;
 pub use base64::arg::Base64Command;
 pub use echo::arg::EchoCommand;
-pub use jwt::arg::JWTCommand;
+pub use jwt::arg::JwtCommand;
 pub use kube::arg::KubeCommand;
 pub use session::arg::SessionCommand;
 
 pub use alias::handler::AliasHandler;
-pub use aws::handler::AWSHandler;
+pub use aws::handler::AwsHandler;
 pub use base64::handler::Base64Handler;
 pub use echo::handler::EchoHandler;
-pub use jwt::handler::JWTHandler;
+pub use jwt::handler::JwtHandler;
 pub use kube::handler::KubeHandler;
 pub use session::handler::SessionHandler;
 

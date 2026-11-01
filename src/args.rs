@@ -1,6 +1,6 @@
 use crate::{
     commands::{
-        AWSCommand, AliasCommand, Base64Command, EchoCommand, JWTCommand, KubeCommand,
+        AliasCommand, AwsCommand, Base64Command, EchoCommand, JwtCommand, KubeCommand,
         SessionCommand,
     },
     shells::Shell,
@@ -21,11 +21,11 @@ pub enum Command {
     /// Echo command - starts echo services
     Echo(EchoCommand),
     /// JWT command - works with JWT
-    Jwt(JWTCommand),
+    Jwt(JwtCommand),
     /// Base64 command - works with base64
     Base64(Base64Command),
     /// AWS command - works with aws components
-    Aws(AWSCommand),
+    Aws(AwsCommand),
     /// Alias command - inspect and register AWS/kubeconfig aliases
     Alias(AliasCommand),
     /// Kube command - inspect and switch the active kubeconfig context
@@ -126,4 +126,23 @@ mod tests {
         assert!(!rendered.contains("activate"));
         assert!(!rendered.contains("--shell"));
     }
+}
+
+#[test]
+fn cli_is_valid() {
+    KnifeArgs::command().debug_assert();
+}
+
+#[test]
+fn help_snapshots() {
+    fn walk(cmd: &mut clap::Command, path: String, out: &mut String) {
+        out.push_str(&format!("===== {path}\n{}\n", cmd.render_long_help()));
+        for sub in cmd.get_subcommands_mut() {
+            let p = format!("{path} {}", sub.get_name());
+            walk(sub, p, out);
+        }
+    }
+    let mut out = String::new();
+    walk(&mut KnifeArgs::command(), "knife".into(), &mut out);
+    insta::assert_snapshot!(out);
 }

@@ -2,7 +2,7 @@ use crate::commands::Output;
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    ec2::arg::{AWSEC2Command, EC2SubCommand, SearchArg, TerminateArg},
+    ec2::arg::{AwsEC2Command, EC2SubCommand, SearchArg, TerminateArg},
     error::{
         handle_construction_failure, handle_dispatch_failure, handle_response_error,
         handle_service_error, handle_timeout_error, handle_unknown_error,
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
-impl AWSEC2Command {
+impl AwsEC2Command {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
@@ -118,10 +118,10 @@ impl SearchArg {
         // Filter by exact name match (only when not using fuzzy matching)
         // Note: AWS filters don't support fuzzy matching, so when --fuzzy is used,
         // we skip the name filter and do fuzzy matching client-side
-        if let Some(name) = &self.name {
-            if !self.fuzzy {
-                filters.push(Filter::builder().name("tag:Name").values(name).build());
-            }
+        if let Some(name) = &self.name
+            && !self.fuzzy
+        {
+            filters.push(Filter::builder().name("tag:Name").values(name).build());
         }
 
         // Filter by private IP
@@ -274,10 +274,10 @@ impl InstanceExt for Instance {
             instance_json["SubnetId"] = json!(subnet_id);
         }
 
-        if let Some(placement) = self.placement() {
-            if let Some(availability_zone) = placement.availability_zone() {
-                instance_json["AvailabilityZone"] = json!(availability_zone);
-            }
+        if let Some(placement) = self.placement()
+            && let Some(availability_zone) = placement.availability_zone()
+        {
+            instance_json["AvailabilityZone"] = json!(availability_zone);
         }
 
         if let Some(vpc_id) = self.vpc_id() {
@@ -449,9 +449,9 @@ impl TerminateArg {
                 }
             }
         } else if current_state == "stopping" {
-            output.stderr(&format!(
-                "\n[Step 1/2] Instance is already stopping, waiting for stop to complete..."
-            ));
+            output.stderr(
+                "\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",
+            );
             match poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
                 .await
             {
@@ -463,9 +463,7 @@ impl TerminateArg {
                 }
             }
         } else {
-            output.stderr(&format!(
-                "\n[Step 1/2] Instance is already stopped, skipping stop step"
-            ));
+            output.stderr("\n[Step 1/2] Instance is already stopped, skipping stop step");
         }
 
         // Step 2: Terminate the instance

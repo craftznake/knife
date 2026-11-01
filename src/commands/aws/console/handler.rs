@@ -5,9 +5,9 @@ use dialoguer::FuzzySelect;
 use crate::aws_profiles::get_sso_profiles;
 use crate::commands::Output;
 use crate::commands::aws::arg::GlobalOptions;
-use crate::commands::aws::console::arg::{AWSConsoleCommand, ConsoleSubCommand, Login};
+use crate::commands::aws::console::arg::{AwsConsoleCommand, ConsoleSubCommand, Login};
 
-impl AWSConsoleCommand {
+impl AwsConsoleCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         match self.command {
             ConsoleSubCommand::Login(args) => args.execute(opts.verbose).await,
@@ -25,17 +25,14 @@ impl Login {
         let mut profiles = get_sso_profiles()?;
 
         let sso_profile = match profile {
-            Some(name) => {
-                let sso_profile = profiles
-                    .iter()
-                    .find(|sso_profile| sso_profile.name == name)
-                    .ok_or(format!("failed to get sso_profile {name}"))?;
-                sso_profile
-            }
+            Some(name) => profiles
+                .iter()
+                .find(|sso_profile| sso_profile.name == name)
+                .ok_or(format!("failed to get sso_profile {name}"))?,
             None => {
                 if profiles.is_empty() {
                     output.stderr("No AWS SSO profiles found in ~/.aws/config");
-                    return Err(format!("Error: No AWS SSO profiles found in ~/.aws/config").into());
+                    return Err("Error: No AWS SSO profiles found in ~/.aws/config".into());
                 }
 
                 // Set up Ctrl-C handler to restore terminal

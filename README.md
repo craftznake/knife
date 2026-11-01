@@ -32,7 +32,7 @@ A Rust-based CLI tool which includes my daily development tools/toils.
    ```fish
    COMPLETE=fish knife | source
    ```
-   `knife completion <shell>` remains available for static completions, but does not suggest resource identifiers. Dynamic identifier suggestions use the local recents cache; set `KNIFE_DISABLE_RECENTS=1` to opt out.
+   `knife completion <shell>` remains available for static completions, but does not suggest resource identifiers or kube contexts. Dynamic completions use the local recents cache for resource identifiers and the active kubeconfig for context names; set `KNIFE_DISABLE_RECENTS=1` to opt out of recents.
 3. Enjoy knife :)
     ```bash
     knife echo --debug # this will start echo server
@@ -149,6 +149,16 @@ an already-running shell cannot be re-parented into another terminal. Use
 tmux/herdr panes to switch those; `knife session switch` only attaches to
 hc-backed sessions.
 
+### Listing EKS clusters
+
+```bash
+knife aws eks get clusters              # JSON array of cluster names
+knife aws eks get clusters -o table     # one name per line
+```
+
+The command uses the active profile and region (`--profile` / `--region` also
+work), so inside a pinned session it targets that alias' account.
+
 ### Switching kube context inside a session
 
 The pinned shell has `KUBECONFIG` set, so knife can operate on the same file:
@@ -156,11 +166,26 @@ The pinned shell has `KUBECONFIG` set, so knife can operate on the same file:
 ```bash
 knife kube current                    # context + effective namespace
 knife kube current --json
-knife kube ls                         # contexts in the active kubeconfig
-knife kube use <context>              # switch context
+knife kube ls                         # short names for the current AWS account
+knife kube ls -o wide                 # full context names (EKS ARNs)
+knife kube ls --all                   # include contexts from other accounts
+knife kube use                        # fuzzy picker (current account)
+knife kube use <context>              # short name or full context
+knife kube <context>                  # shortcut for `kube use`
 knife kube ns <namespace>             # set namespace on the current context
 knife kube use --kubeconfig <path> <context>  # explicit file
 ```
+
+`knife kube` with no arguments lists contexts. With dynamic completions
+registered, `knife kube <Tab>` suggests subcommands and context names, and
+`knife kube use <Tab>` suggests context names. `knife kube use` without a
+context opens a fuzzy picker (on a TTY).
+
+Kubeconfig files can contain contexts from more than one AWS account, so
+`kube ls`, completion, and the picker show only contexts whose EKS ARN account
+matches the active profile's `sso_account_id` (or `role_arn` account). Local
+contexts without an ARN account are kept. Use `knife kube ls --all` to see
+every context in the file.
 
 `knife kube use` edits the active kubeconfig. If the session was started with
 `--context`, that is the private `~/.knife/sessions/<id>.kubeconfig`, so the

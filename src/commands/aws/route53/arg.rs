@@ -2,7 +2,7 @@ use clap::{Args, Subcommand};
 
 /// Operate on Route 53 resources.
 #[derive(Debug, Args)]
-pub struct AWSRoute53Command {
+pub struct AwsRoute53Command {
     /// Route 53 operation to execute.
     #[command(subcommand)]
     pub command: Route53SubCommand,

@@ -4,21 +4,21 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand, ValueEnum};
 
 #[derive(Debug, Args)]
-pub struct JWTCommand {
+pub struct JwtCommand {
     #[command(subcommand)]
-    pub command: JWTSubCommand,
+    pub command: JwtSubCommand,
 }
 
 #[derive(Debug, Subcommand)]
-pub enum JWTSubCommand {
+pub enum JwtSubCommand {
     /// Decode decodes a jwt token and get payload value
-    Decode(JWTDecodeArgs),
+    Decode(JwtDecodeArgs),
     /// Encode encodes a payload and get the jwt token
-    Encode(JWTEncodeArgs),
+    Encode(JwtEncodeArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct JWTDecodeArgs {
+pub struct JwtDecodeArgs {
     /// Token to decode with, either token or stdin must be available
     #[clap(index = 1)]
     #[clap(value_parser = utils::token_or_stdin_parser, default_value = "-")]
@@ -30,7 +30,7 @@ pub struct JWTDecodeArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct JWTEncodeArgs {
+pub struct JwtEncodeArgs {
     /// The algorithm to use for signing the JWT
     #[clap(long = "alg", short = 'A')]
     #[clap(value_enum)]
@@ -102,7 +102,7 @@ pub struct JWTEncodeArgs {
 
 #[cfg(test)]
 mod tests {
-    use super::{JWTCommand, JWTSubCommand};
+    use super::{JwtCommand, JwtSubCommand};
     use clap::Parser;
 
     #[derive(Debug, Parser)]
@@ -113,7 +113,7 @@ mod tests {
 
     #[derive(Debug, clap::Subcommand)]
     enum TestCommand {
-        Jwt(JWTCommand),
+        Jwt(JwtCommand),
     }
 
     #[test]
@@ -133,13 +133,13 @@ mod tests {
 
             match args.command {
                 TestCommand::Jwt(command) => match command.command {
-                    JWTSubCommand::Encode(encode) => {
+                    JwtSubCommand::Encode(encode) => {
                         assert_eq!(
                             encode.output_path.as_deref(),
                             Some(std::path::Path::new("output.jwt"))
                         );
                     }
-                    JWTSubCommand::Decode(_) => panic!("expected encode command"),
+                    JwtSubCommand::Decode(_) => panic!("expected encode command"),
                 },
             }
         }

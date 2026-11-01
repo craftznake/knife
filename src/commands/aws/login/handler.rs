@@ -12,11 +12,11 @@ use std::{
 use crate::{
     aliases::{self, Alias},
     aws_profiles,
-    commands::{Output, aws::login::arg::AWSLoginCommand, utils::setup_ctrlc},
+    commands::{Output, aws::login::arg::AwsLoginCommand, utils::setup_ctrlc},
     hc, kubeconfig, sessions,
 };
 
-impl AWSLoginCommand {
+impl AwsLoginCommand {
     pub async fn execute(self, verbose: bool) -> Result<Output, Box<dyn std::error::Error>> {
         let output = Output::new(verbose);
         migrate_legacy_state(&output);

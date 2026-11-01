@@ -9,7 +9,7 @@ use clap::{Args, Subcommand};
 /// AWS resource operations.
 #[derive(Debug, Subcommand)]
 #[command(rename_all = "kebab-case")]
-pub enum AWSResourceCommand {
+pub enum AwsResourceCommand {
     /// Read an AWS resource.
     Get(GetResource),
     /// Describe an AWS resource.
@@ -23,7 +23,7 @@ pub enum AWSResourceCommand {
     /// Detach resources from an AWS resource.
     Detach(DetachResource),
 }
-impl AWSResourceCommand {
+impl AwsResourceCommand {
     pub fn from_verb(value: ResourceVerb) -> Self {
         match value {
             ResourceVerb::Get(v) => Self::Get(v),

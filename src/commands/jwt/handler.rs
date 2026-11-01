@@ -5,25 +5,25 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 
 use crate::commands::{
-    CommandHandler, JWTCommand, Output,
-    jwt::arg::{JWTDecodeArgs, JWTEncodeArgs, JWTSubCommand, SupportedAlgorithms},
+    CommandHandler, JwtCommand, Output,
+    jwt::arg::{JwtDecodeArgs, JwtEncodeArgs, JwtSubCommand, SupportedAlgorithms},
 };
 
-pub struct JWTHandler {
-    cmd: JWTCommand,
+pub struct JwtHandler {
+    cmd: JwtCommand,
 }
 
-impl JWTHandler {
-    pub fn new(cmd: JWTCommand) -> Self {
+impl JwtHandler {
+    pub fn new(cmd: JwtCommand) -> Self {
         Self { cmd }
     }
 }
 
-impl CommandHandler for JWTHandler {
+impl CommandHandler for JwtHandler {
     async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
         match self.cmd.command {
-            JWTSubCommand::Encode(cmd) => handle_encode(cmd).map_err(|e| e.into()),
-            JWTSubCommand::Decode(cmd) => handle_decode(cmd),
+            JwtSubCommand::Encode(cmd) => handle_encode(cmd).map_err(|e| e.into()),
+            JwtSubCommand::Decode(cmd) => handle_decode(cmd),
         }
     }
 }
@@ -38,7 +38,7 @@ impl Claims {
     }
 }
 
-fn handle_decode(cmd: JWTDecodeArgs) -> Result<Output, Box<dyn std::error::Error>> {
+fn handle_decode(cmd: JwtDecodeArgs) -> Result<Output, Box<dyn std::error::Error>> {
     if cmd.insecure {
         // Unverified parsing - ignore signature validation
         let mut validation = Validation::default();
@@ -85,7 +85,7 @@ fn create_header(alg: Algorithm, kid: Option<&String>, no_typ: bool) -> Header {
     header
 }
 
-fn handle_encode(cmd: JWTEncodeArgs) -> Result<Output, String> {
+fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
     let alg = translate_algorithm(&cmd.algorithm);
     let header = create_header(alg, cmd.kid.as_ref(), cmd.no_typ);
 
@@ -101,7 +101,7 @@ fn handle_encode(cmd: JWTEncodeArgs) -> Result<Output, String> {
                 }
             }
             Ok(_) => return Err("JSON payload must be an object".into()),
-            Err(e) => return Err(format!("Invalid JSON: {}", e).into()),
+            Err(e) => return Err(format!("Invalid JSON: {}", e)),
         }
     }
 
@@ -169,7 +169,7 @@ fn handle_encode(cmd: JWTEncodeArgs) -> Result<Output, String> {
                     return Err(format!(
                         "Invalid RSA private key: {}. RSA algorithms require PEM-encoded private keys.",
                         e
-                    ).into());
+                    ));
                 }
             }
         }
@@ -181,7 +181,7 @@ fn handle_encode(cmd: JWTEncodeArgs) -> Result<Output, String> {
                     return Err(format!(
                         "Invalid ECDSA private key: {}. ECDSA algorithms require PEM-encoded private keys.",
                         e
-                    ).into());
+                    ));
                 }
             }
         }
@@ -198,7 +198,7 @@ fn handle_encode(cmd: JWTEncodeArgs) -> Result<Output, String> {
             output.stdout(&serde_json::to_string_pretty(&response).unwrap());
             Ok(output)
         }
-        Err(e) => Err(format!("Failed to encode JWT: {}", e).into()),
+        Err(e) => Err(format!("Failed to encode JWT: {}", e)),
     }
 }
 pub fn translate_algorithm(alg: &SupportedAlgorithms) -> Algorithm {

@@ -1,7 +1,7 @@
 use crate::commands::Output;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    elb::arg::{AWSElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
+    elb::arg::{AwsElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
     error::{
         handle_construction_failure, handle_dispatch_failure, handle_response_error,
         handle_service_error, handle_timeout_error, handle_unknown_error,
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process;
 
-impl AWSElbCommand {
+impl AwsElbCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
@@ -651,11 +651,11 @@ impl GetListenersArg {
                         opts.output_format,
                         crate::commands::aws::resource::output::ResourceKind::ElbListeners,
                     )?);
-                    return Ok(output);
+                    Ok(output)
                 }
                 None => {
                     output.stderr("Empty listener");
-                    return Ok(output);
+                    Ok(output)
                 }
             },
             Err(err) => {

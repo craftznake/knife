@@ -45,10 +45,7 @@ impl CommandHandler for EchoHandler {
         let handler = Arc::new(self);
         let app = build_router(handler.clone());
 
-        handler
-            .start_server(app, &bind_addr)
-            .await
-            .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+        handler.start_server(app, &bind_addr).await?;
         Ok(output)
     }
 }

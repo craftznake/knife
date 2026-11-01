@@ -2,10 +2,10 @@ use clap::{Args, Subcommand};
 
 /// Operate on an Auto Scaling group.
 #[derive(Debug, Args)]
-pub struct AWSASGCommand {
+pub struct AwsAsgCommand {
     /// Auto Scaling operation to execute.
     #[command(subcommand)]
-    pub command: ASGSubCommand,
+    pub command: AsgSubCommand,
     /// Auto Scaling group name.
     #[arg(long = "name", required = true)]
     pub name: String,
@@ -13,7 +13,7 @@ pub struct AWSASGCommand {
 
 /// Auto Scaling operations.
 #[derive(Debug, Subcommand)]
-pub enum ASGSubCommand {
+pub enum AsgSubCommand {
     /// Get ASG configuration.
     Get,
     /// Scale an Auto Scaling group.

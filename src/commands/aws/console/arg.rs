@@ -1,7 +1,7 @@
 use clap::{Args, Subcommand};
 
 #[derive(Debug, Args)]
-pub struct AWSConsoleCommand {
+pub struct AwsConsoleCommand {
     #[command(subcommand)]
     pub command: ConsoleSubCommand,
 }

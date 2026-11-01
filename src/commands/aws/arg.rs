@@ -1,22 +1,23 @@
 use crate::commands::aws::{
-    asg::arg::AWSASGCommand,
-    console::arg::AWSConsoleCommand,
-    ec2::arg::AWSEC2Command,
-    elb::arg::AWSElbCommand,
-    login::arg::AWSLoginCommand,
-    logout::arg::AWSLogoutCommand,
+    asg::arg::AwsAsgCommand,
+    console::arg::AwsConsoleCommand,
+    ec2::arg::AwsEC2Command,
+    eks::arg::AwsEksCommand,
+    elb::arg::AwsElbCommand,
+    login::arg::AwsLoginCommand,
+    logout::arg::AwsLogoutCommand,
     resource::arg::{
         AttachResource, DeleteResource, DescribeResource, DetachResource, GetResource,
         ScaleResource,
     },
-    route53::arg::AWSRoute53Command,
-    ssm::arg::AWSSSMCommand,
-    whoami::arg::AWSWhoAmICommand,
+    route53::arg::AwsRoute53Command,
+    ssm::arg::AwsSsmCommand,
+    whoami::arg::AwsWhoAmICommand,
 };
 use aws_config::SdkConfig;
 use clap::{Args, Subcommand, ValueEnum};
 #[derive(Debug, Args)]
-pub struct AWSCommand {
+pub struct AwsCommand {
     /// Output format for AWS resource operations.
     #[arg(
         long = "output",
@@ -40,16 +41,16 @@ pub struct AWSCommand {
     pub debug: bool,
     /// AWS operation to execute.
     #[command(subcommand)]
-    pub command: AWSSubCommand,
+    pub command: AwsSubCommand,
 
     #[arg(skip)]
-    pub handler_command: Option<(AWSHandlerCommand, OutputFormat)>,
+    pub handler_command: Option<(AwsHandlerCommand, OutputFormat)>,
 }
 
 /// AWS top-level operations.
 #[derive(Debug, Subcommand)]
 #[command(rename_all = "kebab-case")]
-pub enum AWSSubCommand {
+pub enum AwsSubCommand {
     /// Read an AWS resource.
     #[command(name = "get")]
     Get(GetResource),
@@ -74,56 +75,62 @@ pub enum AWSSubCommand {
     #[command(name = "detach")]
     Detach(DetachResource),
 
+    /// Work with EKS resources.
+    #[command(name = "eks")]
+    Eks(AwsEksCommand),
+
     /// Describe the currently authenticated user.
     #[command(name = "whoami")]
-    Whoami(AWSWhoAmICommand),
+    Whoami(AwsWhoAmICommand),
 
     /// Start an AWS Systems Manager session.
     #[command(name = "ssm")]
-    SSM(AWSSSMCommand),
+    Ssm(AwsSsmCommand),
 
     /// Log in to AWS with an SSO profile.
     #[command(name = "login")]
-    Login(AWSLoginCommand),
+    Login(AwsLoginCommand),
 
     /// Log out of the current SSO session.
     #[command(name = "logout")]
-    Logout(AWSLogoutCommand),
+    Logout(AwsLogoutCommand),
 
     /// Open the AWS web console.
     #[command(name = "console")]
-    Console(AWSConsoleCommand),
+    Console(AwsConsoleCommand),
 }
 /// Internal AWS command dispatched to a service handler.
 #[derive(Debug)]
-pub enum AWSHandlerCommand {
-    Ec2(AWSEC2Command),
-    Elb(AWSElbCommand),
-    Route53(AWSRoute53Command),
-    Asg(AWSASGCommand),
-    Whoami(AWSWhoAmICommand),
-    SSM(AWSSSMCommand),
-    Login(AWSLoginCommand),
-    Logout(AWSLogoutCommand),
-    Console(AWSConsoleCommand),
+pub enum AwsHandlerCommand {
+    Ec2(AwsEC2Command),
+    Elb(AwsElbCommand),
+    Route53(AwsRoute53Command),
+    Asg(AwsAsgCommand),
+    Eks(AwsEksCommand),
+    Whoami(AwsWhoAmICommand),
+    Ssm(AwsSsmCommand),
+    Login(AwsLoginCommand),
+    Logout(AwsLogoutCommand),
+    Console(AwsConsoleCommand),
 }
 
-impl From<AWSSubCommand> for AWSHandlerCommand {
-    fn from(value: AWSSubCommand) -> Self {
+impl From<AwsSubCommand> for AwsHandlerCommand {
+    fn from(value: AwsSubCommand) -> Self {
         match value {
-            AWSSubCommand::Get(_)
-            | AWSSubCommand::Describe(_)
-            | AWSSubCommand::Delete(_)
-            | AWSSubCommand::Scale(_)
-            | AWSSubCommand::Attach(_)
-            | AWSSubCommand::Detach(_) => {
+            AwsSubCommand::Get(_)
+            | AwsSubCommand::Describe(_)
+            | AwsSubCommand::Delete(_)
+            | AwsSubCommand::Scale(_)
+            | AwsSubCommand::Attach(_)
+            | AwsSubCommand::Detach(_) => {
                 unreachable!("resource commands are converted before dispatch")
             }
-            AWSSubCommand::Whoami(v) => Self::Whoami(v),
-            AWSSubCommand::SSM(v) => Self::SSM(v),
-            AWSSubCommand::Login(v) => Self::Login(v),
-            AWSSubCommand::Logout(v) => Self::Logout(v),
-            AWSSubCommand::Console(v) => Self::Console(v),
+            AwsSubCommand::Eks(v) => Self::Eks(v),
+            AwsSubCommand::Whoami(v) => Self::Whoami(v),
+            AwsSubCommand::Ssm(v) => Self::Ssm(v),
+            AwsSubCommand::Login(v) => Self::Login(v),
+            AwsSubCommand::Logout(v) => Self::Logout(v),
+            AwsSubCommand::Console(v) => Self::Console(v),
         }
     }
 }

@@ -12,14 +12,14 @@ use crate::commands::aws::{
         handle_construction_failure, handle_dispatch_failure, handle_response_error,
         handle_service_error, handle_timeout_error, handle_unknown_error,
     },
-    ssm::arg::{AWSSSMCommand, SSMSubCommand, StartArg},
+    ssm::arg::{AwsSsmCommand, SsmSubCommand, StartArg},
 };
 
-impl AWSSSMCommand {
+impl AwsSsmCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
-            SSMSubCommand::Start(args) => args.execute(&client, opts).await,
+            SsmSubCommand::Start(args) => args.execute(&client, opts).await,
         }
     }
 }
@@ -32,12 +32,12 @@ impl StartArg {
     ) -> Result<Output, Box<dyn std::error::Error>> {
         let instance_id = &self.id;
         if instance_id.is_empty() {
-            return Err(format!("Error: Invalid instance ARN.").into());
+            return Err("Error: Invalid instance ARN.".into());
         }
 
         // Check if session-manager-plugin is installed
         if !is_plugin_installed() {
-            return Err(format!("Error: session-manager-plugin is not installed.").into());
+            return Err("Error: session-manager-plugin is not installed.".into());
         }
 
         // Start the session

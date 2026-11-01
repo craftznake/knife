@@ -1,4 +1,4 @@
 use clap::Args;
 
 #[derive(Debug, Args)]
-pub struct AWSWhoAmICommand {}
+pub struct AwsWhoAmICommand {}

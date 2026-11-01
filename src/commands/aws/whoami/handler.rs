@@ -1,9 +1,9 @@
 use crate::commands::Output;
-use crate::commands::aws::{arg::GlobalOptions, whoami::arg::AWSWhoAmICommand};
+use crate::commands::aws::{arg::GlobalOptions, whoami::arg::AwsWhoAmICommand};
 use aws_sdk_sts::{Client, meta::PKG_VERSION};
 use serde_json::json;
 
-impl AWSWhoAmICommand {
+impl AwsWhoAmICommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
 

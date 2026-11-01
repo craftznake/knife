@@ -1,7 +1,7 @@
 use clap::Args;
 
 #[derive(Debug, Args, Default)]
-pub struct AWSLoginCommand {
+pub struct AwsLoginCommand {
     /// Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg).
     #[arg(long, short = 'a', value_name = "ALIAS")]
     pub alias: Option<String>,

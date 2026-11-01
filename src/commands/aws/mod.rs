@@ -6,6 +6,7 @@ pub mod utils;
 pub mod asg;
 pub mod console;
 pub mod ec2;
+pub mod eks;
 pub mod elb;
 pub mod login;
 pub mod logout;

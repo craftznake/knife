@@ -1,14 +1,14 @@
 use clap::{Args, Subcommand};
 
 #[derive(Debug, Args)]
-pub struct AWSSSMCommand {
+pub struct AwsSsmCommand {
     #[command(subcommand)]
-    pub command: SSMSubCommand,
+    pub command: SsmSubCommand,
 }
 
 #[derive(Debug, Subcommand)]
 #[command(rename_all = "kebab-case")]
-pub enum SSMSubCommand {
+pub enum SsmSubCommand {
     /// Start an SSM session.
     #[command(name = "start")]
     Start(StartArg),

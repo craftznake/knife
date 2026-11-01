@@ -14,7 +14,7 @@ use std::{
 const TOKEN_EXPIRY_SKEW_SECS: i64 = 60;
 
 #[derive(Debug, Clone)]
-pub struct SSOProfile {
+pub struct SsoProfile {
     pub name: String,
     pub start_url: String,
     pub account_id: String,
@@ -41,20 +41,20 @@ pub fn aws_config_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
 }
 
 /// Read profiles from `~/.aws/config` or `$AWS_CONFIG_FILE`.
-pub fn get_sso_profiles() -> Result<Vec<SSOProfile>, Box<dyn std::error::Error>> {
+pub fn get_sso_profiles() -> Result<Vec<SsoProfile>, Box<dyn std::error::Error>> {
     sso_profiles_from(&aws_config_path()?)
 }
 
 /// Get all SSO profiles from a specific config file using the INI parser.
 ///
 /// Returns profiles that have `sso_start_url` or `sso_session` configured.
-pub fn sso_profiles_from(path: &Path) -> Result<Vec<SSOProfile>, Box<dyn std::error::Error>> {
+pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>, Box<dyn std::error::Error>> {
     if !path.exists() {
         return Err(format!("AWS config file not found: {}", path.display()).into());
     }
 
     let config = ini!(path.to_string_lossy().as_ref());
-    let mut sso_profiles = Vec::<SSOProfile>::new();
+    let mut sso_profiles = Vec::<SsoProfile>::new();
 
     for (section, properties) in config.iter() {
         let has_sso =
@@ -96,7 +96,7 @@ pub fn sso_profiles_from(path: &Path) -> Result<Vec<SSOProfile>, Box<dyn std::er
         let account_id = profile_value("sso_account_id").unwrap_or_else(|| "unknown".to_string());
         let region = profile_value("region").or_else(|| session_value("sso_region"));
 
-        sso_profiles.push(SSOProfile {
+        sso_profiles.push(SsoProfile {
             name: profile_name,
             start_url,
             account_id,
@@ -107,6 +107,58 @@ pub fn sso_profiles_from(path: &Path) -> Result<Vec<SSOProfile>, Box<dyn std::er
     }
 
     Ok(sso_profiles)
+}
+
+/// Account ID of the profile pinned in the current shell.
+///
+/// This is an offline lookup: it reads `sso_account_id` or the account in
+/// `role_arn` from the active AWS config. It intentionally avoids STS so shell
+/// completion stays fast and does not trigger an SSO prompt.
+pub fn current_account_id() -> Option<String> {
+    let profile = std::env::var("AWS_PROFILE")
+        .ok()
+        .filter(|profile| !profile.is_empty())
+        .or_else(|| {
+            std::env::var("AWS_DEFAULT_PROFILE")
+                .ok()
+                .filter(|profile| !profile.is_empty())
+        })
+        .unwrap_or_else(|| "default".to_string());
+    let path = aws_config_path().ok()?;
+    profile_account_id_from(&path, &profile)
+}
+
+/// Account ID configured on a specific profile.
+pub fn profile_account_id_from(path: &Path, profile: &str) -> Option<String> {
+    let body = fs::read_to_string(path).ok()?;
+    let config = inistr!(body.as_str());
+    let section = if profile == "default" {
+        "default".to_string()
+    } else {
+        format!("profile {profile}")
+    };
+    let properties = config.get(&section)?;
+    let value = |key: &str| -> Option<String> {
+        properties
+            .get(key)
+            .and_then(|value| value.as_ref())
+            .map(|value| value.to_owned())
+    };
+
+    value("sso_account_id")
+        .or_else(|| value("role_arn").and_then(|arn| account_from_arn(&arn).map(str::to_owned)))
+}
+
+/// Extract the account segment from an ARN.
+pub fn account_from_arn(arn: &str) -> Option<&str> {
+    let mut parts = arn.split(':');
+    if parts.next()? != "arn" {
+        return None;
+    }
+    parts.next()?; // partition
+    parts.next()?; // service
+    parts.next()?; // region
+    parts.next().filter(|account| !account.is_empty())
 }
 
 /// Whether a profile section exists, regardless of whether it uses SSO.
@@ -128,7 +180,7 @@ pub fn profile_exists(path: &Path, name: &str) -> bool {
 /// Checking the cache keeps `knife aws login` from forcing a browser round
 /// trip on every invocation; `aws sso login` would otherwise re-authenticate
 /// unconditionally.
-pub fn sso_token_valid(sso: &SSOProfile) -> bool {
+pub fn sso_token_valid(sso: &SsoProfile) -> bool {
     let Ok(home) = std::env::var("HOME") else {
         return false;
     };
@@ -235,4 +287,61 @@ pub fn profile_region_from(path: &Path, profile_name: &str, verbose: bool) -> Op
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_config(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "knife-aws-profiles-{}-{name}.conf",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn profile_account_id_reads_sso_and_role_accounts() {
+        let path = temp_config("accounts");
+        fs::write(
+            &path,
+            r#"
+[profile sso]
+sso_account_id = 111111111111
+
+[profile role]
+role_arn = arn:aws:iam::222222222222:role/deploy
+
+[profile missing]
+region = ap-southeast-1
+"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            profile_account_id_from(&path, "sso").as_deref(),
+            Some("111111111111")
+        );
+        assert_eq!(
+            profile_account_id_from(&path, "role").as_deref(),
+            Some("222222222222")
+        );
+        assert_eq!(profile_account_id_from(&path, "missing"), None);
+        assert_eq!(profile_account_id_from(&path, "nope"), None);
+
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn account_from_arn_extracts_the_account_segment() {
+        assert_eq!(
+            account_from_arn("arn:aws:eks:ap-southeast-1:145023102554:cluster/foo"),
+            Some("145023102554")
+        );
+        assert_eq!(
+            account_from_arn("arn:aws:iam::145023102554:role/foo"),
+            Some("145023102554")
+        );
+        assert_eq!(account_from_arn("not-an-arn"), None);
+    }
 }

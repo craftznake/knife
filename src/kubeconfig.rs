@@ -19,6 +19,80 @@ impl KubeConfig {
     pub fn has_context(&self, name: &str) -> bool {
         self.contexts.iter().any(|context| context == name)
     }
+
+    /// Resolve a full context or its short last component (`.../cluster/foo`).
+    /// Returns `None` when there is no match or the short name is ambiguous.
+    pub fn resolve_context(&self, requested: &str) -> Option<&str> {
+        if let Some(context) = self
+            .contexts
+            .iter()
+            .find(|context| context.as_str() == requested)
+        {
+            return Some(context);
+        }
+        let mut matches = self
+            .contexts
+            .iter()
+            .filter(|context| short_context(context) == requested);
+        let first = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        Some(first)
+    }
+}
+
+/// The last component of an EKS context ARN.
+pub fn short_context(context: &str) -> &str {
+    context.rsplit('/').next().unwrap_or(context)
+}
+
+/// AWS account embedded in an EKS context ARN.
+pub fn context_account_id(context: &str) -> Option<&str> {
+    crate::aws_profiles::account_from_arn(context)
+}
+
+/// Keep contexts that belong to `account`. Contexts without an ARN account
+/// (for example a local `kind` context) are kept because they are not tied to
+/// an AWS account.
+pub fn context_matches_account(context: &str, account: Option<&str>) -> bool {
+    account.is_none_or(|account| {
+        context_account_id(context).is_none_or(|context_account| context_account == account)
+    })
+}
+
+/// Filter a context list to the active AWS account.
+pub fn contexts_for_account<'a>(contexts: &'a [String], account: Option<&str>) -> Vec<&'a String> {
+    contexts
+        .iter()
+        .filter(|context| context_matches_account(context, account))
+        .collect()
+}
+
+/// Shell completion for kube contexts in the active AWS account: short names,
+/// with the full ARN as help.
+pub fn completer() -> clap_complete::ArgValueCompleter {
+    clap_complete::ArgValueCompleter::new(|current: &std::ffi::OsStr| {
+        use clap_complete::engine::CompletionCandidate;
+
+        let path = active_path();
+        let Ok(info) = inspect(&path) else {
+            return Vec::new();
+        };
+        let account = crate::aws_profiles::current_account_id();
+        let current = current.to_string_lossy();
+        info.contexts
+            .iter()
+            .filter(|context| context_matches_account(context, account.as_deref()))
+            .filter_map(|context| {
+                let short = short_context(context);
+                if !short.starts_with(current.as_ref()) && !context.starts_with(current.as_ref()) {
+                    return None;
+                }
+                Some(CompletionCandidate::new(short).help(Some(context.clone().into())))
+            })
+            .collect()
+    })
 }
 
 /// Kubeconfig knife should operate on.
@@ -274,6 +348,64 @@ users: []
         assert_eq!(inspect(&path).unwrap().namespace.as_deref(), Some("new-ns"));
 
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn short_context_is_the_last_arn_component() {
+        let context = "arn:aws:eks:ap-southeast-1:145023102554:cluster/stg-gt-mesh-eks-007";
+        assert_eq!(short_context(context), "stg-gt-mesh-eks-007");
+        assert_eq!(short_context("plain-context"), "plain-context");
+    }
+
+    #[test]
+    fn resolve_context_accepts_full_and_short_names() {
+        let full = "arn:aws:eks:ap-southeast-1:145023102554:cluster/stg-gt-mesh-eks-007";
+        let info = KubeConfig {
+            current_context: None,
+            namespace: None,
+            contexts: vec![full.to_string()],
+        };
+        assert_eq!(info.resolve_context(full), Some(full));
+        assert_eq!(info.resolve_context("stg-gt-mesh-eks-007"), Some(full));
+        assert_eq!(info.resolve_context("missing"), None);
+    }
+
+    #[test]
+    fn resolve_context_rejects_ambiguous_short_names() {
+        let info = KubeConfig {
+            current_context: None,
+            namespace: None,
+            contexts: vec![
+                "arn:aws:eks:ap-southeast-1:111111111111:cluster/same".to_string(),
+                "arn:aws:eks:ap-southeast-1:222222222222:cluster/same".to_string(),
+            ],
+        };
+        assert_eq!(info.resolve_context("same"), None);
+    }
+
+    #[test]
+    fn contexts_filter_to_the_active_account_but_keep_local_contexts() {
+        let contexts = vec![
+            "arn:aws:eks:ap-southeast-1:111111111111:cluster/mesh-1".to_string(),
+            "arn:aws:eks:ap-southeast-1:222222222222:cluster/mesh-2".to_string(),
+            "kind-local".to_string(),
+        ];
+        let filtered = contexts_for_account(&contexts, Some("111111111111"));
+        assert_eq!(filtered, vec![&contexts[0], &contexts[2]]);
+
+        let unfiltered = contexts_for_account(&contexts, None);
+        assert_eq!(unfiltered, vec![&contexts[0], &contexts[1], &contexts[2]]);
+    }
+
+    #[test]
+    fn context_account_id_reads_the_eks_arn_account() {
+        assert_eq!(
+            context_account_id(
+                "arn:aws:eks:ap-southeast-1:145023102554:cluster/stg-gt-mesh-eks-007"
+            ),
+            Some("145023102554")
+        );
+        assert_eq!(context_account_id("plain-context"), None);
     }
 
     #[test]

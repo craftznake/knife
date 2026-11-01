@@ -11,10 +11,10 @@ use crate::commands::aws::{
         handle_construction_failure, handle_dispatch_failure, handle_response_error,
         handle_service_error, handle_timeout_error, handle_unknown_error,
     },
-    route53::arg::{AWSRoute53Command, Route53SubCommand},
+    route53::arg::{AwsRoute53Command, Route53SubCommand},
 };
 
-impl AWSRoute53Command {
+impl AwsRoute53Command {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
@@ -30,9 +30,7 @@ async fn execute(
 ) -> Result<Output, Box<dyn std::error::Error>> {
     // Basic domain validation
     if dns_name.is_empty() || !dns_name.contains('.') {
-        return Err(
-            format!("Error: Invalid domain format. Please provide a valid domain name.").into(),
-        );
+        return Err("Error: Invalid domain format. Please provide a valid domain name.".into());
     }
 
     // Find the appropriate hosted zone by trying different domain levels
@@ -53,7 +51,7 @@ async fn execute(
                 .iter()
                 .filter(|record| {
                     let name = record.name();
-                    name == &dns_name || name == &format!("{}.", dns_name)
+                    dns_name == name || format!("{}.", dns_name) == name
                 })
                 .collect();
 
@@ -136,7 +134,7 @@ async fn find_hosted_zone_for_domain(
             Ok(response) => {
                 let zones = response.hosted_zones();
                 for zone in zones {
-                    if zone.name() == &candidate_domain_with_dot {
+                    if candidate_domain_with_dot == zone.name() {
                         if opts.verbose {
                             output.stderr(&format!(
                                 "Found hosted zone: {} ({})",

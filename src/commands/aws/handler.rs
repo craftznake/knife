@@ -1,21 +1,21 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 
 use crate::commands::{
-    AWSCommand, CommandHandler, Output,
-    aws::arg::{AWSHandlerCommand, GlobalOptions},
+    AwsCommand, CommandHandler, Output,
+    aws::arg::{AwsHandlerCommand, GlobalOptions},
 };
 
-pub struct AWSHandler {
-    cmd: AWSCommand,
+pub struct AwsHandler {
+    cmd: AwsCommand,
 }
 
 fn recent_target(
-    command: &AWSCommand,
+    command: &AwsCommand,
 ) -> (Option<String>, Option<&'static str>, Option<String>, bool) {
-    use crate::commands::aws::{arg::AWSSubCommand, resource::arg::GetKind};
+    use crate::commands::aws::{arg::AwsSubCommand, resource::arg::GetKind};
     let profile = command.profile.clone();
     let target = match &command.command {
-        AWSSubCommand::Get(get) => match &get.resource {
+        AwsSubCommand::Get(get) => match &get.resource {
             GetKind::Ec2(args) => args.identifier.as_deref().map(|id| ("ec2", id)),
             GetKind::Elb(args) => args.name.as_deref().map(|name| ("elb", name)),
             GetKind::ElbListener(args) => Some(("elb-listeners", args.arn.as_str())),
@@ -23,17 +23,17 @@ fn recent_target(
             GetKind::Asg(args) => Some(("asg", args.name.as_str())),
             GetKind::Route53(args) => Some(("route53", args.domain.as_str())),
         },
-        AWSSubCommand::Scale(args) => match &args.resource {
+        AwsSubCommand::Scale(args) => match &args.resource {
             crate::commands::aws::resource::arg::ScaleKind::Asg(args) => {
                 Some(("asg", args.name.as_str()))
             }
         },
-        AWSSubCommand::Attach(args) => match &args.resource {
+        AwsSubCommand::Attach(args) => match &args.resource {
             crate::commands::aws::resource::arg::AttachKind::Asg(args) => {
                 Some(("asg", args.name.as_str()))
             }
         },
-        AWSSubCommand::Detach(args) => match &args.resource {
+        AwsSubCommand::Detach(args) => match &args.resource {
             crate::commands::aws::resource::arg::DetachKind::Asg(args) => {
                 Some(("asg", args.name.as_str()))
             }
@@ -42,10 +42,10 @@ fn recent_target(
     };
     let is_read = matches!(
         &command.command,
-        AWSSubCommand::Get(_)
-            | AWSSubCommand::Scale(_)
-            | AWSSubCommand::Attach(_)
-            | AWSSubCommand::Detach(_)
+        AwsSubCommand::Get(_)
+            | AwsSubCommand::Scale(_)
+            | AwsSubCommand::Attach(_)
+            | AwsSubCommand::Detach(_)
     );
     match target {
         Some((resource, id)) => (profile, Some(resource), Some(id.to_string()), is_read),
@@ -62,13 +62,13 @@ async fn account_id(config: &SdkConfig) -> Option<String> {
         .and_then(|identity| identity.account().map(str::to_owned))
 }
 
-impl CommandHandler for AWSHandler {
+impl CommandHandler for AwsHandler {
     async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
         let mut command_args = self.cmd;
         let (_requested_profile, resource, identifier, is_read) = recent_target(&command_args);
         command_args.normalize_resource()?;
         let handler_command = command_args.handler_command;
-        let AWSCommand {
+        let AwsCommand {
             command,
             region,
             profile,
@@ -87,7 +87,7 @@ impl CommandHandler for AWSHandler {
             .map(|(command, _)| command)
             .unwrap_or_else(|| command.into());
 
-        if let AWSHandlerCommand::Login(login_cmd) = command {
+        if let AwsHandlerCommand::Login(login_cmd) = command {
             // SSO login doesn't require credentials; it may also `exec` a
             // pinned shell, in which case this never returns.
             return login_cmd.execute(verbose).await;
@@ -103,15 +103,16 @@ impl CommandHandler for AWSHandler {
 
         // Note: SSO command is handled above before credential loading
         let output = match command {
-            AWSHandlerCommand::Elb(elb_cmd) => elb_cmd.execute(opts).await?,
-            AWSHandlerCommand::Whoami(whoami_cmd) => whoami_cmd.execute(opts).await?,
-            AWSHandlerCommand::Route53(route53_cmd) => route53_cmd.execute(opts).await?,
-            AWSHandlerCommand::Ec2(ec2_cmd) => ec2_cmd.execute(opts).await?,
-            AWSHandlerCommand::Asg(asg_cmd) => asg_cmd.execute(opts).await?,
-            AWSHandlerCommand::SSM(ssm_cmd) => ssm_cmd.execute(opts).await?,
-            AWSHandlerCommand::Console(console_cmd) => console_cmd.execute(opts).await?,
-            AWSHandlerCommand::Logout(logout_cmd) => logout_cmd.execute(opts).await?,
-            AWSHandlerCommand::Login(_) => {
+            AwsHandlerCommand::Elb(elb_cmd) => elb_cmd.execute(opts).await?,
+            AwsHandlerCommand::Whoami(whoami_cmd) => whoami_cmd.execute(opts).await?,
+            AwsHandlerCommand::Route53(route53_cmd) => route53_cmd.execute(opts).await?,
+            AwsHandlerCommand::Ec2(ec2_cmd) => ec2_cmd.execute(opts).await?,
+            AwsHandlerCommand::Asg(asg_cmd) => asg_cmd.execute(opts).await?,
+            AwsHandlerCommand::Eks(eks_cmd) => eks_cmd.execute(opts).await?,
+            AwsHandlerCommand::Ssm(ssm_cmd) => ssm_cmd.execute(opts).await?,
+            AwsHandlerCommand::Console(console_cmd) => console_cmd.execute(opts).await?,
+            AwsHandlerCommand::Logout(logout_cmd) => logout_cmd.execute(opts).await?,
+            AwsHandlerCommand::Login(_) => {
                 unreachable!("SSO command should have been handled earlier")
             }
         };
@@ -128,9 +129,9 @@ impl CommandHandler for AWSHandler {
     }
 }
 
-impl AWSHandler {
-    pub fn new(cmd: AWSCommand) -> Self {
-        AWSHandler { cmd }
+impl AwsHandler {
+    pub fn new(cmd: AwsCommand) -> Self {
+        AwsHandler { cmd }
     }
 
     async fn load_sdk_config(

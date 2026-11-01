@@ -33,6 +33,9 @@ fmt:
 check:
 	cargo check
 
+clippy:
+	cargo clippy --all-targets -- -D warnings
+
 dev:
 	nix develop -c $$SHELL
 

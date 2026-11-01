@@ -2,9 +2,9 @@ use std::process::Command;
 
 use crate::commands::Output;
 use crate::commands::aws::arg::GlobalOptions;
-use crate::commands::aws::logout::arg::AWSLogoutCommand;
+use crate::commands::aws::logout::arg::AwsLogoutCommand;
 
-impl AWSLogoutCommand {
+impl AwsLogoutCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
         let output = Output::new(opts.verbose);
 
