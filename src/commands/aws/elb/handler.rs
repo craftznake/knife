@@ -97,28 +97,25 @@ async fn exact_search(
                 return Ok(vec![]);
             }
 
-            match err {
+            let msg = match err {
                 SdkError::ServiceError(service_err) => {
-                    handle_service_error(service_err.err(), "describe load balancers");
+                    handle_service_error(service_err.err(), "describe load balancers")
                 }
                 SdkError::DispatchFailure(dispatch_err) => {
-                    handle_dispatch_failure(&dispatch_err, "describe load balancers");
+                    handle_dispatch_failure(&dispatch_err, "describe load balancers")
                 }
                 SdkError::ConstructionFailure(err) => {
-                    handle_construction_failure(&err, "describe load balancers", false);
+                    handle_construction_failure(&err, "describe load balancers", false)
                 }
                 SdkError::TimeoutError(err) => {
-                    handle_timeout_error(&err, "describe load balancers", false);
+                    handle_timeout_error(&err, "describe load balancers", false)
                 }
                 SdkError::ResponseError(err) => {
-                    handle_response_error(&err, "describe load balancers", false);
+                    handle_response_error(&err, "describe load balancers", false)
                 }
-                _ => {
-                    handle_unknown_error(&err, "describe load balancers", false);
-                }
-            }
-
-            process::exit(1);
+                _ => handle_unknown_error(&err, "describe load balancers", false),
+            };
+            Err(msg.into())
         }
     }
 }

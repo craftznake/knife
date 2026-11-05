@@ -24,6 +24,7 @@ pub use jwt::handler::JwtHandler;
 pub use kube::handler::KubeHandler;
 pub use session::handler::SessionHandler;
 
+#[allow(async_fn_in_trait)]
 pub trait CommandHandler {
     async fn execute(self) -> Result<Output, Box<dyn std::error::Error>>;
 }

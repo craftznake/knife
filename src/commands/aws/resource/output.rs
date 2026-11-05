@@ -12,19 +12,38 @@ pub enum ResourceKind {
     Route53,
 }
 
+/// Render `value` for the terminal; tables wrap to fit the current terminal width.
 pub fn render(
     value: &Value,
     format: OutputFormat,
     kind: ResourceKind,
 ) -> Result<String, Box<dyn std::error::Error>> {
+    render_with(value, format, kind, true)
+}
+
+/// Like [`render`], but `fit_terminal = false` ignores the terminal size so
+/// table cells never wrap. Tests use this to stay independent of pane width.
+pub(crate) fn render_with(
+    value: &Value,
+    format: OutputFormat,
+    kind: ResourceKind,
+    fit_terminal: bool,
+) -> Result<String, Box<dyn std::error::Error>> {
     match format {
         OutputFormat::Json => Ok(serde_json::to_string_pretty(value)?),
         OutputFormat::Yaml => Ok(serde_yaml::to_string(value)?),
-        OutputFormat::Table | OutputFormat::Wide => Ok(render_table(value, format, kind)),
+        OutputFormat::Table | OutputFormat::Wide => {
+            Ok(render_table(value, format, kind, fit_terminal))
+        }
     }
 }
 
-fn render_table(value: &Value, format: OutputFormat, kind: ResourceKind) -> String {
+fn render_table(
+    value: &Value,
+    format: OutputFormat,
+    kind: ResourceKind,
+    fit_terminal: bool,
+) -> String {
     let wrapped_route53 =
         kind == ResourceKind::Route53 && value.get("records").is_some_and(Value::is_array);
     let value_rows = if wrapped_route53 {
@@ -59,6 +78,9 @@ fn render_table(value: &Value, format: OutputFormat, kind: ResourceKind) -> Stri
         ResourceKind::Route53 => &["NAME", "TYPE", "TTL", "WEIGHT", "VALUE"],
     };
     let mut table = Table::new();
+    if !fit_terminal {
+        table.force_no_tty();
+    }
     table.load_style(
         TableStyle::new()
             .header_separator(LineStyle::new('├', '─', '┼', '┤'))

@@ -1,0 +1,1483 @@
+---
+source: src/args.rs
+expression: out
+---
+===== knife
+Usage: knife <COMMAND>
+
+Commands:
+  echo        Echo command - starts echo services
+  jwt         JWT command - works with JWT
+  base64      Base64 command - works with base64
+  aws         AWS command - works with aws components
+  alias       Alias command - inspect and register AWS/kubeconfig aliases
+  kube        Kube command - inspect and switch the active kubeconfig context
+  session     Session command - inspect knife-pinned AWS sessions
+  completion  Generate shell completion scripts
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
+
+  -V, --version
+          Print version
+
+===== knife echo
+Echo command - starts echo services
+
+Usage: echo [OPTIONS]
+
+Options:
+  -l, --listen <LISTEN>
+          Address to listen on
+          
+          [default: 127.0.0.1:8080]
+
+  -t, --text <TEXT>
+          Text to respond with
+          
+          [default: OK]
+
+  -d, --debug
+          Enable debug mode - dumps full HTTP requests
+
+  -h, --help
+          Print help
+
+===== knife jwt
+JWT command - works with JWT
+
+Usage: jwt <COMMAND>
+
+Commands:
+  decode  Decode decodes a jwt token and get payload value
+  encode  Encode encodes a payload and get the jwt token
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
+
+===== knife jwt decode
+Decode decodes a jwt token and get payload value
+
+Usage: decode [OPTIONS] [TOKEN]
+
+Arguments:
+  [TOKEN]
+          Token to decode with, either token or stdin must be available
+          
+          [default: -]
+
+Options:
+      --insecure
+          Unverified parsed the token
+
+  -h, --help
+          Print help
+
+===== knife jwt encode
+Encode encodes a payload and get the jwt token
+
+Usage: encode [OPTIONS] --secret <SECRET> [JSON]
+
+Arguments:
+  [JSON]
+          JSON payload to encode (omit to read from stdin)
+          
+          [default: -]
+
+Options:
+  -A, --alg <ALGORITHM>
+          The algorithm to use for signing the JWT
+          
+          [default: HS256]
+          [possible values: HS256, HS384, HS512, RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384]
+
+  -k, --kid <KID>
+          The kid to place in the header
+
+      --no-typ
+          prevent typ from being added to the header
+
+  -S, --secret <SECRET>
+          The secret to sign the JWT with
+
+  -e, --exp[=<EXPIRES>]
+          The time the token should expire Supports: Unix timestamps, RFC3339 (2025-09-28T18:27:21Z), ISO dates, duration (+1h, 30m)
+
+  -i, --iss <ISSUER>
+          The issuer of the token
+
+  -s, --sub <SUBJECT>
+          The subject of the token
+
+  -a, --aud <AUDIENCE>
+          The audience of the token
+
+      --jti <JWT_ID>
+          The JWT ID of the token
+
+  -n, --nbf <NOT_BEFORE>
+          The time the JWT should become valid Supports: Unix timestamps, RFC3339 (2025-09-28T18:27:21Z), ISO dates, duration (+1h, 30m)
+
+      --no-iat
+          Prevent an iat claim from being automatically added
+
+      --out-file <OUTPUT_PATH>
+          The path of the file to write the result to
+          
+          [alias: --out]
+
+      --keep-payload-order
+          Keep payload claims in the order they were added
+
+  -h, --help
+          Print help
+
+===== knife jwt help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife base64
+Base64 command - works with base64
+
+Usage: base64 <COMMAND>
+
+Commands:
+  decode  Decode decodes a base64 hash and the value
+  encode  Encode encodes a value into the base64 hash
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
+
+===== knife base64 decode
+Decode decodes a base64 hash and the value
+
+Usage: decode [TOKEN]
+
+Arguments:
+  [TOKEN]
+          Token to decode with, either token or stdin must be available
+          
+          [default: -]
+
+Options:
+  -h, --help
+          Print help
+
+===== knife base64 encode
+Encode encodes a value into the base64 hash
+
+Usage: encode [PAYLOAD]
+
+Arguments:
+  [PAYLOAD]
+          payload to encode (omit to read from stdin)
+          
+          [default: -]
+
+Options:
+  -h, --help
+          Print help
+
+===== knife base64 help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws
+AWS command - works with aws components
+
+Usage: aws [OPTIONS] <COMMAND>
+
+Commands:
+  get       Read an AWS resource
+  describe  Describe an AWS resource
+  delete    Delete an AWS resource
+  scale     Scale an Auto Scaling group
+  attach    Attach instances to an Auto Scaling group
+  detach    Detach instances from an Auto Scaling group
+  eks       Work with EKS resources
+  whoami    Describe the currently authenticated user
+  ssm       Start an AWS Systems Manager session
+  login     Log in to AWS with an SSO profile
+  logout    Log out of the current SSO session
+  console   Open the AWS web console
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get
+Read an AWS resource
+
+Usage: get [OPTIONS] <COMMAND>
+
+Commands:
+  ec2            Find EC2 instances
+  elb            Find load balancers
+  elb-listeners  List load balancer listeners
+  elb-rules      List listener rules
+  asg            Get an Auto Scaling group
+  route53        Get Route 53 records
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get ec2
+Find EC2 instances
+
+Usage: ec2 [OPTIONS] [IDENTIFIER]
+
+Arguments:
+  [IDENTIFIER]
+          Instance identifier; required unless a filter is supplied
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --selector <SELECTOR>...
+          Filter by comma-separated KEY=VALUE selectors
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+      --state <STATE>...
+          Filter by one or more instance states
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+      --private-ip <PRIVATE_IP>
+          Filter by private IP address
+
+      --public-ip <PUBLIC_IP>
+          Filter by public IP address
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get elb
+Find load balancers
+
+Usage: elb [OPTIONS] [NAME]
+
+Arguments:
+  [NAME]
+          Load balancer name to search for
+
+Options:
+      --limit <LIMIT>
+          Maximum number of results
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --exact
+          Match the name exactly
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get elb-listeners
+List load balancer listeners
+
+Usage: elb-listeners [OPTIONS] <LOAD-BALANCER-ARN>
+
+Arguments:
+  <LOAD-BALANCER-ARN>
+          Load balancer ARN
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get elb-rules
+List listener rules
+
+Usage: elb-rules [OPTIONS] <LISTENER-ARN>
+
+Arguments:
+  <LISTENER-ARN>
+          Listener ARN
+
+Options:
+  -l, --selector <SELECTOR>...
+          Filter rules with comma-separated KEY=VALUE selectors
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --limit <LIMIT>
+          Maximum number of results
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get asg
+Get an Auto Scaling group
+
+Usage: asg [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          Auto Scaling group name
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get route53
+Get Route 53 records
+
+Usage: route53 [OPTIONS] <DOMAIN>
+
+Arguments:
+  <DOMAIN>
+          Domain name to look up
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws get help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws describe
+Describe an AWS resource
+
+Usage: describe [OPTIONS] <COMMAND>
+
+Commands:
+  ec2   Describe an EC2 instance
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws describe ec2
+Describe an EC2 instance
+
+Usage: ec2 [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Instance ID
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws describe help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws delete
+Delete an AWS resource
+
+Usage: delete [OPTIONS] <COMMAND>
+
+Commands:
+  ec2   Delete an EC2 instance
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws delete ec2
+Delete an EC2 instance
+
+Usage: ec2 [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Instance ID to delete
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --yes
+          Skip the confirmation prompt
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws delete help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws scale
+Scale an Auto Scaling group
+
+Usage: scale [OPTIONS] <COMMAND>
+
+Commands:
+  asg   Scale an Auto Scaling group
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws scale asg
+Scale an Auto Scaling group
+
+Usage: asg [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          Auto Scaling group name
+
+Options:
+      --min <MIN_SIZE>
+          Minimum group size
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --max <MAX_SIZE>
+          Maximum group size
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+      --desired <DESIRED_CAPACITY>
+          Desired group capacity
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --yes
+          Skip the confirmation prompt
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws scale help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws attach
+Attach instances to an Auto Scaling group
+
+Usage: attach [OPTIONS] <COMMAND>
+
+Commands:
+  asg   Attach instances to an Auto Scaling group
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws attach asg
+Attach instances to an Auto Scaling group
+
+Usage: asg [OPTIONS] <NAME> <INSTANCE-ID>...
+
+Arguments:
+  <NAME>
+          Auto Scaling group name
+
+  <INSTANCE-ID>...
+          One or more instance IDs to attach
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws attach help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws detach
+Detach instances from an Auto Scaling group
+
+Usage: detach [OPTIONS] <COMMAND>
+
+Commands:
+  asg   Detach instances from an Auto Scaling group
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws detach asg
+Detach instances from an Auto Scaling group
+
+Usage: asg [OPTIONS] <NAME> <INSTANCE-ID>...
+
+Arguments:
+  <NAME>
+          Auto Scaling group name
+
+  <INSTANCE-ID>...
+          One or more instance IDs to detach
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --replace
+          Replace each detached instance to maintain group capacity
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+      --yes
+          Skip the confirmation prompt
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws detach help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws eks
+Work with EKS resources
+
+Usage: eks [OPTIONS] <COMMAND>
+
+Commands:
+  get   Read an EKS resource
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws eks get
+Read an EKS resource
+
+Usage: get [OPTIONS] <COMMAND>
+
+Commands:
+  clusters  List EKS cluster names
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws eks get clusters
+List EKS cluster names
+
+Usage: clusters [OPTIONS]
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws eks get help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws eks help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws whoami
+Describe the currently authenticated user
+
+Usage: whoami [OPTIONS]
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws ssm
+Start an AWS Systems Manager session
+
+Usage: ssm [OPTIONS] <COMMAND>
+
+Commands:
+  start  Start an SSM session
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws ssm start
+Start an SSM session
+
+Usage: start [OPTIONS] <INSTANCE-ID>
+
+Arguments:
+  <INSTANCE-ID>
+          Instance ID to start a session with
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws ssm help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws login
+Log in to AWS with an SSO profile
+
+Usage: login [OPTIONS] [ALIAS]
+
+Arguments:
+  [ALIAS]
+          Alias as a positional argument (e.g. `knife aws login grab-stg`)
+
+Options:
+  -a, --alias <ALIAS>
+          Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg)
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --profile <PROFILE>
+          Profile name inside the alias config (if not provided, shows selection)
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+      --context <CONTEXT>
+          Kubernetes context to pin from the alias kubeconfig
+
+      --no-shell
+          Print the pinned environment as JSON instead of spawning a shell
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+      --shell <PATH>
+          Shell to spawn (defaults to $SHELL)
+
+      --hc
+          Run the pinned shell in a persistent hc terminal and attach to it
+
+  -h, --help
+          Print help
+
+===== knife aws logout
+Log out of the current SSO session
+
+Usage: logout [OPTIONS]
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --profile <PROFILE>
+          Profile name (if not provided, will logout all profile)
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws console
+Open the AWS web console
+
+Usage: console [OPTIONS] <COMMAND>
+
+Commands:
+  login  redirect to the console login page
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws console login
+redirect to the console login page
+
+Usage: login [OPTIONS]
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+          
+          [default: json]
+          [possible values: json, yaml, table, wide]
+
+      --profile <PROFILE>
+          
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -v, --verbose
+          Enable verbose logging
+
+      --debug
+          Enable debug logging
+
+  -h, --help
+          Print help
+
+===== knife aws console help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife alias
+Alias command - inspect and register AWS/kubeconfig aliases
+
+Usage: alias <COMMAND>
+
+Commands:
+  ls    List registered aliases
+  show  Show one alias
+  add   Register a new alias by running `aws configure sso` against its split config
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
+
+===== knife alias ls
+List registered aliases
+
+Usage: ls [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of a table
+
+  -h, --help
+          Print help
+
+===== knife alias show
+Show one alias
+
+Usage: show [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          Alias name (for example `grab-stg`)
+
+Options:
+      --json
+          Emit JSON instead of a table
+
+  -h, --help
+          Print help
+
+===== knife alias add
+Register a new alias by running `aws configure sso` against its split config
+
+Usage: add [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          Alias name (for example `grab-stg`)
+
+Options:
+      --profile <PROFILE>
+          Profile name passed to `aws configure sso` (otherwise it prompts)
+
+      --force
+          Run `aws configure sso` even when the alias file already exists
+
+  -h, --help
+          Print help
+
+===== knife alias help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife kube
+Kube command - inspect and switch the active kubeconfig context
+
+Usage: kube [OPTIONS] [CONTEXT] [COMMAND]
+
+Commands:
+  ls       List contexts in the active kubeconfig
+  current  Show the current context and namespace
+  use      Switch the active kubeconfig to a context
+  ns       Set the namespace on the current context
+  help     Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [CONTEXT]
+          Context to switch to (shortcut for `kube use`)
+
+Options:
+      --kubeconfig <PATH>
+          Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -h, --help
+          Print help
+
+===== knife kube ls
+List contexts in the active kubeconfig
+
+Usage: ls [OPTIONS]
+
+Options:
+      --kubeconfig <PATH>
+          Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -o, --output <FORMAT>
+          Output format: short names, full context names, or JSON
+
+          Possible values:
+          - short: Show the last component of each context, e.g. `stg-gt-mesh-eks-007`
+          - wide:  Show the full context, e.g. the EKS ARN
+          - json:  Emit the full context list as JSON
+          
+          [default: short]
+
+      --json
+          Emit JSON instead of a table (alias for `-o json`)
+
+      --all
+          Include contexts from other AWS accounts in this kubeconfig
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife kube current
+Show the current context and namespace
+
+Usage: current [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of text
+
+      --kubeconfig <PATH>
+          Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -h, --help
+          Print help
+
+===== knife kube use
+Switch the active kubeconfig to a context
+
+Usage: use [OPTIONS] [CONTEXT]
+
+Arguments:
+  [CONTEXT]
+          Context name to switch to (short name or full context). Omit for a picker
+
+Options:
+      --kubeconfig <PATH>
+          Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -h, --help
+          Print help
+
+===== knife kube ns
+Set the namespace on the current context
+
+Usage: ns [OPTIONS] <NAMESPACE>
+
+Arguments:
+  <NAMESPACE>
+          Namespace to set on the current context
+
+Options:
+      --kubeconfig <PATH>
+          Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -h, --help
+          Print help
+
+===== knife kube help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife session
+Session command - inspect knife-pinned AWS sessions
+
+Usage: session <COMMAND>
+
+Commands:
+  ls      List live knife-pinned AWS sessions
+  switch  Attach to a live hc-backed session (fuzzy picker when omitted)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
+
+===== knife session ls
+List live knife-pinned AWS sessions
+
+Usage: ls [OPTIONS]
+
+Options:
+      --json
+          Emit JSON instead of a table
+
+  -h, --help
+          Print help
+
+===== knife session switch
+Attach to a live hc-backed session (fuzzy picker when omitted)
+
+Usage: switch [TARGET]
+
+Arguments:
+  [TARGET]
+          Session id, alias, profile, or hc address/name
+
+Options:
+  -h, --help
+          Print help
+
+===== knife session help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife completion
+Generate shell completion scripts
+
+Usage: completion [OPTIONS] [SHELL]
+
+Arguments:
+  [SHELL]
+          [possible values: bash, zsh, fish]
+
+Options:
+  -v
+          
+
+  -h, --help
+          Print help
+
+===== knife help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)

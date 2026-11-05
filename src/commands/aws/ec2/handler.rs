@@ -27,16 +27,9 @@ impl AwsEC2Command {
 }
 
 impl SearchArg {
-    pub(crate) fn normalize(&self) -> Result<SearchArg, String> {
+    pub(crate) fn normalize(self) -> Result<SearchArg, String> {
         self.validate()?;
-        Ok(SearchArg {
-            fuzzy: self.fuzzy,
-            private_ip: self.private_ip.clone(),
-            public_ip: self.public_ip.clone(),
-            instance_id: self.instance_id.clone(),
-            name: self.name.clone(),
-            state: self.state.clone(),
-        })
+        Ok(self)
     }
 
     async fn execute(
@@ -278,14 +271,6 @@ impl InstanceExt for Instance {
             && let Some(availability_zone) = placement.availability_zone()
         {
             instance_json["AvailabilityZone"] = json!(availability_zone);
-        }
-
-        if let Some(vpc_id) = self.vpc_id() {
-            instance_json["VpcId"] = json!(vpc_id);
-        }
-
-        if let Some(subnet_id) = self.subnet_id() {
-            instance_json["SubnetId"] = json!(subnet_id);
         }
 
         instance_json

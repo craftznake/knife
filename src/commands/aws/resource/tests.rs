@@ -2,6 +2,16 @@ use crate::{args::KnifeArgs, commands::aws::arg::OutputFormat};
 use clap::Parser;
 use serde_json::json;
 
+/// `render` with terminal fitting disabled, so table assertions do not depend
+/// on the width of the terminal running `cargo test`.
+fn render_fixed(
+    value: &serde_json::Value,
+    format: OutputFormat,
+    kind: crate::commands::aws::resource::output::ResourceKind,
+) -> Result<String, Box<dyn std::error::Error>> {
+    crate::commands::aws::resource::output::render_with(value, format, kind, false)
+}
+
 fn parse(args: &[&str]) -> KnifeArgs {
     KnifeArgs::try_parse_from(args).expect("arguments parse")
 }
@@ -165,7 +175,7 @@ fn required_identifiers_and_filter_requirements_are_enforced() {
 
 #[test]
 fn output_renderers_cover_formats_and_nested_records() {
-    use crate::commands::aws::resource::output::render;
+    use self::render_fixed as render;
     let value = json!({"nested": {"id": "i-1"}, "_url": "https://console", "Name": "api"});
     use crate::commands::aws::resource::output::ResourceKind;
     let rendered_json = render(&value, OutputFormat::Json, ResourceKind::Ec2).unwrap();
@@ -186,7 +196,8 @@ fn output_renderers_cover_formats_and_nested_records() {
 
 #[test]
 fn curated_tables_format_each_aws_resource_and_preserve_json_yaml() {
-    use crate::commands::aws::resource::output::{ResourceKind, render};
+    use self::render_fixed as render;
+    use crate::commands::aws::resource::output::ResourceKind;
 
     let asg = json!({
         "Name": "stg-api-gateway",

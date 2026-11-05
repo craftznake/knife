@@ -28,7 +28,7 @@ pub struct DescribeArg {
 }
 
 /// Search for EC2 instances.
-#[derive(Debug, Args)]
+#[derive(Clone, Debug, Args)]
 pub struct SearchArg {
     /// Enable fuzzy matching for instance names.
     #[arg(long)]

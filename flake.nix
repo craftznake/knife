@@ -28,6 +28,7 @@
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
             rustToolchain  # Includes cargo, rustc, rustfmt, clippy
+            cargo-insta
             pkg-config
             openssl
             # Development tools
