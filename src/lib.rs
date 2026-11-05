@@ -1,15 +1,16 @@
-use args::{Command, KnifeArgs};
-use clap::{CommandFactory, Parser};
-
 use crate::commands::{
     AliasHandler, AwsHandler, Base64Handler, CommandHandler, EchoHandler, JwtHandler, KubeHandler,
     SessionHandler,
 };
+use args::{Command, KnifeArgs};
+use clap::{CommandFactory, Parser};
+
+pub mod args;
+pub mod commands;
+pub mod error;
 
 mod aliases;
-pub mod args;
 mod aws_profiles;
-pub mod commands;
 mod fsutil;
 mod hc;
 mod kubeconfig;
