@@ -27,10 +27,11 @@ pub enum KnifeError {
     AwsConfig { missing: &'static str }, // "credentials" | "region"
     //
     /// Any SdkError, sorted into a kind by aws_err().
-    #[error("failed to {op}: {kind}{}", hint_suffix(.hint))]
+    #[error("failed to {op}: {kind}{}{}", detail_suffix(.detail), hint_suffix(.hint))]
     Aws {
         op: &'static str, // "describe load balancers"
         kind: AwsErrorKind,
+        detail: Option<String>,
         hint: Option<&'static str>, // set by aws_err, or by the call site (ASG detach)
         #[source]
         source: BoxError, // the SdkError<E, R>, kept for -v / "caused by"
@@ -102,6 +103,10 @@ impl std::fmt::Display for AwsErrorKind {
             Self::Service => "service error",
         })
     }
+}
+
+fn detail_suffix(detail: &Option<String>) -> String {
+  detail.as_deref().map(|d| format!("\n{d}")).unwrap_or_default()
 }
 
 fn hint_suffix(hint: &Option<&'static str>) -> String {

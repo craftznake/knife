@@ -1,3 +1,5 @@
+use crate::error::KnifeError;
+
 use super::super::arg::OutputFormat;
 use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, TableStyle};
 use serde_json::Value;
@@ -17,7 +19,7 @@ pub fn render(
     value: &Value,
     format: OutputFormat,
     kind: ResourceKind,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String, KnifeError> {
     render_with(value, format, kind, true)
 }
 
@@ -28,7 +30,7 @@ pub(crate) fn render_with(
     format: OutputFormat,
     kind: ResourceKind,
     fit_terminal: bool,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String, KnifeError> {
     match format {
         OutputFormat::Json => Ok(serde_json::to_string_pretty(value)?),
         OutputFormat::Yaml => Ok(serde_yaml::to_string(value)?),

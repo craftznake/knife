@@ -1,12 +1,9 @@
 use crate::commands::Output;
+use crate::commands::aws::error::aws_err;
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
     arg::GlobalOptions,
     ec2::arg::{AwsEC2Command, EC2SubCommand, SearchArg, TerminateArg},
-    error::{
-        handle_construction_failure, handle_dispatch_failure, handle_response_error,
-        handle_service_error, handle_timeout_error, handle_unknown_error,
-    },
 };
 use aws_sdk_ec2::{Client, types::Instance};
 use dialoguer::Confirm;
@@ -48,60 +45,34 @@ impl SearchArg {
         }
 
         // Get instances with filters applied
-        match client
+        let response = client
             .describe_instances()
             .set_filters(self.build_filters())
             .send()
             .await
-        {
-            Ok(response) => {
-                let mut instances = Vec::new();
+            .map_err(aws_err("search EC2 instances"))?;
 
-                for reservation in response.reservations() {
-                    for instance in reservation.instances() {
-                        // Check if instance matches our criteria
-                        if self.matches_instance(instance) {
-                            if opts.verbose {
-                                instances.push(instance.long());
-                            } else {
-                                instances.push(instance.short());
-                            }
-                        }
+        let mut instances = Vec::new();
+
+        for reservation in response.reservations() {
+            for instance in reservation.instances() {
+                // Check if instance matches our criteria
+                if self.matches_instance(instance) {
+                    if opts.verbose {
+                        instances.push(instance.long());
+                    } else {
+                        instances.push(instance.short());
                     }
                 }
-
-                output.stdout(&crate::commands::aws::resource::output::render(
-                    &serde_json::to_value(&instances)?,
-                    opts.output_format,
-                    crate::commands::aws::resource::output::ResourceKind::Ec2,
-                )?);
-                Ok(output)
-            }
-            Err(err) => {
-                use aws_sdk_ec2::error::SdkError;
-
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "search EC2 instances")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "search EC2 instances")
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "search EC2 instances", opts.verbose)
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "search EC2 instances", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "search EC2 instances", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "search EC2 instances", opts.verbose),
-                };
-
-                Err(error_msg.into())
             }
         }
+
+        output.stdout(&crate::commands::aws::resource::output::render(
+            &serde_json::to_value(&instances)?,
+            opts.output_format,
+            crate::commands::aws::resource::output::ResourceKind::Ec2,
+        )?);
+        Ok(output)
     }
 
     fn build_filters(&self) -> Option<Vec<aws_sdk_ec2::types::Filter>> {
@@ -388,65 +359,37 @@ impl TerminateArg {
                 self.instance_id
             ));
 
-            match client
+            client
                 .stop_instances()
                 .instance_ids(&self.instance_id)
                 .send()
                 .await
-            {
-                Ok(_) => {
-                    output.stderr("✓ Stop request sent successfully");
-                }
-                Err(err) => {
-                    use aws_sdk_ec2::error::SdkError;
-                    let error_msg = match err {
-                        SdkError::ServiceError(service_err) => {
-                            handle_service_error(service_err.err(), "stop EC2 instance")
-                        }
-                        SdkError::DispatchFailure(dispatch_err) => {
-                            handle_dispatch_failure(&dispatch_err, "stop EC2 instance")
-                        }
-                        SdkError::ConstructionFailure(err) => {
-                            handle_construction_failure(&err, "stop EC2 instance", opts.verbose)
-                        }
-                        SdkError::TimeoutError(err) => {
-                            handle_timeout_error(&err, "stop EC2 instance", opts.verbose)
-                        }
-                        SdkError::ResponseError(err) => {
-                            handle_response_error(&err, "stop EC2 instance", opts.verbose)
-                        }
-                        _ => handle_unknown_error(&err, "stop EC2 instance", opts.verbose),
-                    };
-                    return Err(error_msg.into());
-                }
-            }
+                .map_err(aws_err("stop EC2 instance"))?;
+            output.stderr("✓ Stop request sent successfully");
 
             // Poll until stopped
             output.stderr("Waiting for instance to stop...");
-            match poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
-                .await
+
+            if let Err(e) =
+                poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
+                    .await
             {
-                Ok(_) => {
-                    output.stderr("✓ Instance stopped successfully");
-                }
-                Err(e) => {
-                    return Err(format!("Failed to stop instance: {}", e).into());
-                }
-            }
+                return Err(format!("Failed to stop instance: {}", e).into());
+            };
+
+            output.stderr("✓ Instance stopped successfully");
         } else if current_state == "stopping" {
             output.stderr(
                 "\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",
             );
-            match poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
-                .await
+
+            if let Err(e) =
+                poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
+                    .await
             {
-                Ok(_) => {
-                    output.stderr(" Instance stopped successfully");
-                }
-                Err(e) => {
-                    return Err(format!("Failed to stop instance: {}", e).into());
-                }
-            }
+                return Err(format!("Failed to stop instance: {}", e).into());
+            };
+            output.stderr(" Instance stopped successfully");
         } else {
             output.stderr("\n[Step 1/2] Instance is already stopped, skipping stop step");
         }
@@ -457,42 +400,17 @@ impl TerminateArg {
             self.instance_id
         ));
 
-        match client
+        client
             .terminate_instances()
             .instance_ids(&self.instance_id)
             .send()
             .await
-        {
-            Ok(_) => {
-                output.stderr("✓ Termination request sent successfully");
-            }
-            Err(err) => {
-                use aws_sdk_ec2::error::SdkError;
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "terminate EC2 instance")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "terminate EC2 instance")
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "terminate EC2 instance", opts.verbose)
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "terminate EC2 instance", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "terminate EC2 instance", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "terminate EC2 instance", opts.verbose),
-                };
-                return Err(error_msg.into());
-            }
-        }
+            .map_err(aws_err("terminate EC2 instance"))?;
+        output.stderr("✓ Termination request sent successfully");
 
         // Poll until terminated
         output.stderr("Waiting for instance to terminate...");
-        match poll_instance_state(
+        if let Err(e) = poll_instance_state(
             client,
             &self.instance_id,
             "terminated",
@@ -501,13 +419,8 @@ impl TerminateArg {
         )
         .await
         {
-            Ok(_) => {
-                output.stderr("✓ Instance terminated successfully");
-            }
-            Err(e) => {
-                return Err(format!("Failed to verify termination: {}", e).into());
-            }
-        }
+            return Err(format!("Failed to verify termination: {}", e).into());
+        };
 
         output.stderr(&format!(
             "\nDONE: Instance {} has been successfully terminated.",

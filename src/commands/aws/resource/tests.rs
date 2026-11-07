@@ -1,4 +1,4 @@
-use crate::{args::KnifeArgs, commands::aws::arg::OutputFormat};
+use crate::{args::KnifeArgs, commands::aws::arg::OutputFormat, error::KnifeError};
 use clap::Parser;
 use serde_json::json;
 
@@ -8,7 +8,7 @@ fn render_fixed(
     value: &serde_json::Value,
     format: OutputFormat,
     kind: crate::commands::aws::resource::output::ResourceKind,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String, KnifeError> {
     crate::commands::aws::resource::output::render_with(value, format, kind, false)
 }
 

@@ -4,14 +4,12 @@ use std::collections::HashMap;
 
 use crate::commands::Output;
 use crate::commands::aws::asg::arg::AttachInstancesArg;
+use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
     asg::arg::{AsgSubCommand, AwsAsgCommand, DetachInstancesArg, ScaleArg},
-    error::{
-        handle_construction_failure, handle_dispatch_failure, handle_response_error,
-        handle_service_error, handle_timeout_error, handle_unknown_error,
-    },
 };
+use crate::error::{AwsErrorKind, KnifeError};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
 impl AwsAsgCommand {
@@ -68,46 +66,31 @@ pub async fn get_asg(
 }
 
 // Reusable function to get ASG details
-async fn get_asg_details(client: &Client, asg_name: &str, verbose: bool) -> Result<Value, String> {
+async fn get_asg_details(
+    client: &Client,
+    asg_name: &str,
+    verbose: bool,
+) -> Result<Value, KnifeError> {
     if asg_name.is_empty() {
-        return Err("Invalid ASG name.".to_string());
+        return Err(KnifeError::InvalidInput("Invalid ASG name.".to_string()));
     }
 
-    match client
+    let response = client
         .describe_auto_scaling_groups()
         .set_auto_scaling_group_names(Some(vec![asg_name.to_string()]))
         .set_max_records(Some(1))
         .send()
         .await
-    {
-        Ok(response) => {
-            if let Some(asg) = response.auto_scaling_groups().first() {
-                let asg_value = if verbose { asg.long() } else { asg.short() };
-                Ok(asg_value)
-            } else {
-                Err("ASG not found.".to_string())
-            }
-        }
-        Err(err) => {
-            use aws_sdk_autoscaling::error::SdkError;
-            let error_msg = match err {
-                SdkError::ServiceError(service_err) => {
-                    handle_service_error(service_err.err(), "get ASG details")
-                }
-                SdkError::DispatchFailure(dispatch_err) => {
-                    handle_dispatch_failure(&dispatch_err, "get ASG details")
-                }
-                SdkError::ConstructionFailure(err) => {
-                    handle_construction_failure(&err, "get ASG details", false)
-                }
-                SdkError::TimeoutError(err) => handle_timeout_error(&err, "get ASG details", false),
-                SdkError::ResponseError(err) => {
-                    handle_response_error(&err, "get ASG details", false)
-                }
-                _ => handle_unknown_error(&err, "get ASG details", false),
-            };
-            Err(error_msg)
-        }
+        .map_err(aws_err("get ASG details"))?;
+    if let Some(asg) = response.auto_scaling_groups().first() {
+        let asg_value = if verbose { asg.long() } else { asg.short() };
+        Ok(asg_value)
+    } else {
+        Err(KnifeError::NotFound {
+            kind: "asg",
+            name: asg_name.to_string(),
+            hint: None,
+        })
     }
 }
 
@@ -379,7 +362,7 @@ impl ScaleArg {
         }
 
         // Perform the scaling operation
-        match client
+        client
             .update_auto_scaling_group()
             .set_auto_scaling_group_name(Some(name.to_string()))
             .set_min_size(self.min_size)
@@ -387,48 +370,23 @@ impl ScaleArg {
             .set_desired_capacity(self.desired_capacity)
             .send()
             .await
-        {
-            Ok(_) => {
-                output.stderr("Scaling operation completed successfully");
+            .map_err(aws_err("scale ASG"))?;
+        output.stderr("Scaling operation completed successfully");
 
-                // Show ASG state after scaling
-                output.stderr("ASG State AFTER Scaling:");
-                match get_asg_details(client, &name, opts.verbose).await {
-                    Ok(asg) => {
-                        output.stdout(&serde_json::to_string_pretty(&asg).unwrap());
-                    }
-                    Err(error_msg) => {
-                        output.stderr(&format!(
-                            "Warning: Error getting ASG after scaling: {}",
-                            error_msg
-                        ));
-                    }
-                }
-                Ok(output)
+        // Show ASG state after scaling
+        output.stderr("ASG State AFTER Scaling:");
+        match get_asg_details(client, &name, opts.verbose).await {
+            Ok(asg) => {
+                output.stdout(&serde_json::to_string_pretty(&asg).unwrap());
             }
-            Err(err) => {
-                use aws_sdk_autoscaling::error::SdkError;
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "scale ASG")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "scale ASG")
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "scale ASG", opts.verbose)
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "scale ASG", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "scale ASG", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "scale ASG", opts.verbose),
-                };
-                Err(error_msg.into())
+            Err(error_msg) => {
+                output.stderr(&format!(
+                    "Warning: Error getting ASG after scaling: {}",
+                    error_msg
+                ));
             }
         }
+        Ok(output)
     }
 }
 
@@ -439,16 +397,24 @@ impl DetachInstancesArg {
         client: &Client,
         opts: &GlobalOptions,
     ) -> Result<Output, Box<dyn std::error::Error>> {
-        match client
+        let response = client
             .detach_instances()
             .set_instance_ids(Some(self.ids))
             .set_auto_scaling_group_name(Some(name))
             .should_decrement_desired_capacity(!self.replace)
             .send()
             .await
-        {
-            Ok(response) => {
-                let result = json!(
+            .map_err(|e| match aws_err("detach instances")(e) {
+                KnifeError::Aws{op, kind: AwsErrorKind::Validation, detail, source, ..} => KnifeError::Aws {
+                    op,
+                    kind: AwsErrorKind::Validation,
+                    detail,
+                    source,
+                    hint: Some("detaching would drop below the minimum size; try --replace to keep capacity"),
+                   },
+                other => other,
+            })?;
+        let result = json!(
                     response
                         .activities()
                         .iter()
@@ -466,33 +432,9 @@ impl DetachInstancesArg {
                         })
                         .collect::<Vec<Value>>()
                 );
-                let output = Output::new(opts.verbose);
-                output.stdout(&serde_json::to_string_pretty(&result).unwrap());
-                Ok(output)
-            }
-            Err(err) => {
-                use aws_sdk_autoscaling::error::SdkError;
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "detach instances")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "detach instances")
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "detach instances", opts.verbose)
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "detach instances", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "detach instances", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "detach instances", opts.verbose),
-                };
-                Err(error_msg.into())
-            }
-        }
+        let output = Output::new(opts.verbose);
+        output.stdout(&serde_json::to_string_pretty(&result).unwrap());
+        Ok(output)
     }
 }
 
@@ -503,40 +445,15 @@ impl AttachInstancesArg {
         client: &Client,
         opts: &GlobalOptions,
     ) -> Result<Output, Box<dyn std::error::Error>> {
-        match client
+        client
             .attach_instances()
             .set_instance_ids(Some(self.ids))
             .set_auto_scaling_group_name(Some(name))
             .send()
             .await
-        {
-            Ok(_) => {
-                let output = Output::new(opts.verbose);
-                output.stderr("done");
-                Ok(output)
-            }
-            Err(err) => {
-                use aws_sdk_autoscaling::error::SdkError;
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "attach instances")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "attach instances")
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "attach instances", opts.verbose)
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "attach instances", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "attach instances", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "attach instances", opts.verbose),
-                };
-                Err(error_msg.into())
-            }
-        }
+            .map_err(aws_err("attach instances"))?;
+        let output = Output::new(opts.verbose);
+        output.stderr("done");
+        Ok(output)
     }
 }

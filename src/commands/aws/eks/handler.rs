@@ -1,6 +1,7 @@
 use aws_sdk_eks::Client;
 
 use crate::commands::Output;
+use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::{GlobalOptions, OutputFormat},
     eks::arg::{AwsEksCommand, ClustersArg, EksGetCommand, EksGetResource, EksSubCommand},
@@ -41,10 +42,7 @@ impl ClustersArg {
             if let Some(token) = next_token.take() {
                 request = request.next_token(token);
             }
-            let response = request
-                .send()
-                .await
-                .map_err(|err| format!("Failed to list EKS clusters: {err}"))?;
+            let response = request.send().await.map_err(aws_err("list EKS clusters"))?;
             names.extend(response.clusters().iter().cloned());
             next_token = response.next_token().map(str::to_owned);
             if next_token.is_none() {

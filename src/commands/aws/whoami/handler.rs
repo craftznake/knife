@@ -1,4 +1,5 @@
 use crate::commands::Output;
+use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{arg::GlobalOptions, whoami::arg::AwsWhoAmICommand};
 use aws_sdk_sts::{Client, meta::PKG_VERSION};
 use serde_json::json;
@@ -11,7 +12,7 @@ impl AwsWhoAmICommand {
             .get_caller_identity()
             .send()
             .await
-            .map_err(|err| format!("Error: whoami failed, {}", err))?;
+            .map_err(aws_err("get caller identity"))?;
 
         // Create simple output
         let output = Output::new(opts.verbose);

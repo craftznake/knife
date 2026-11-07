@@ -4,14 +4,13 @@ use aws_sdk_route53::{
 };
 use serde_json::{Value, json};
 
-use crate::commands::Output;
-use crate::commands::aws::{
-    arg::GlobalOptions,
-    error::{
-        handle_construction_failure, handle_dispatch_failure, handle_response_error,
-        handle_service_error, handle_timeout_error, handle_unknown_error,
+use crate::commands::{Output, aws::error::aws_err};
+use crate::{
+    commands::aws::{
+        arg::GlobalOptions,
+        route53::arg::{AwsRoute53Command, Route53SubCommand},
     },
-    route53::arg::{AwsRoute53Command, Route53SubCommand},
+    error::KnifeError,
 };
 
 impl AwsRoute53Command {
@@ -38,70 +37,52 @@ async fn execute(
     let hosted_zone = find_hosted_zone_for_domain(client, &dns_name, &opts, &mut output).await?;
 
     // Get resource records for the domain
-    match client
+    let response = match client
         .list_resource_record_sets()
         .set_hosted_zone_id(Some(hosted_zone.id().to_string()))
         .set_start_record_name(Some(dns_name.clone()))
         .send()
         .await
     {
-        Ok(response) => {
-            let records: Vec<&ResourceRecordSet> = response
-                .resource_record_sets()
-                .iter()
-                .filter(|record| {
-                    let name = record.name();
-                    dns_name == name || format!("{}.", dns_name) == name
-                })
-                .collect();
-
-            let record_values: Vec<Value> = records
-                .iter()
-                .map(|r| if opts.verbose { r.long() } else { r.short() })
-                .collect();
-
-            let result = json!({
-                "hosted_zone": if opts.verbose {hosted_zone.long()}else{hosted_zone.short()},
-                "records": record_values,
-            });
-
-            output.stdout(&crate::commands::aws::resource::output::render(
-                &result,
-                opts.output_format,
-                crate::commands::aws::resource::output::ResourceKind::Route53,
-            )?);
-            Ok(output)
-        }
-        Err(err) => {
-            use aws_sdk_route53::error::SdkError;
-            let is_not_found =
-                matches!(&err, SdkError::ServiceError(se) if se.err().is_no_such_hosted_zone());
-            if is_not_found {
-                output.stderr(&format!("Route53: {} not found", dns_name));
+        Ok(r) => r,
+        Err(e)
+            if e.as_service_error()
+                .is_some_and(|s| s.is_no_such_hosted_zone()) =>
+        {
+            return Err(KnifeError::NotFound {
+                kind: "hosted zone",
+                name: dns_name.to_string(),
+                hint: None,
             }
-            match err {
-                SdkError::ServiceError(ref service_err) => {
-                    handle_service_error(service_err.err(), "get route53 record");
-                }
-                SdkError::DispatchFailure(ref dispatch_err) => {
-                    handle_dispatch_failure(dispatch_err, "get route53 record");
-                }
-                SdkError::ConstructionFailure(ref err) => {
-                    handle_construction_failure(err, "get route53 record", false);
-                }
-                SdkError::TimeoutError(ref err) => {
-                    handle_timeout_error(err, "get route53 record", false);
-                }
-                SdkError::ResponseError(ref err) => {
-                    handle_response_error(err, "get route53 record", false);
-                }
-                _ => {
-                    handle_unknown_error(&err, "get route53 record", false);
-                }
-            }
-            Err(format!("Error: Failed to get route53 record: {}", err).into())
+            .into());
         }
-    }
+        Err(e) => return Err(aws_err("get route53 record")(e).into()),
+    };
+    let records: Vec<&ResourceRecordSet> = response
+        .resource_record_sets()
+        .iter()
+        .filter(|record| {
+            let name = record.name();
+            dns_name == name || format!("{}.", dns_name) == name
+        })
+        .collect();
+
+    let record_values: Vec<Value> = records
+        .iter()
+        .map(|r| if opts.verbose { r.long() } else { r.short() })
+        .collect();
+
+    let result = json!({
+        "hosted_zone": if opts.verbose {hosted_zone.long()}else{hosted_zone.short()},
+        "records": record_values,
+    });
+
+    output.stdout(&crate::commands::aws::resource::output::render(
+        &result,
+        opts.output_format,
+        crate::commands::aws::resource::output::ResourceKind::Route53,
+    )?);
+    Ok(output)
 }
 
 async fn find_hosted_zone_for_domain(
@@ -109,7 +90,7 @@ async fn find_hosted_zone_for_domain(
     domain: &str,
     opts: &GlobalOptions,
     output: &mut Output,
-) -> Result<HostedZone, Box<dyn std::error::Error>> {
+) -> Result<HostedZone, KnifeError> {
     // Try to find hosted zone by checking domain and its parent domains
     let domain_parts: Vec<&str> = domain.split('.').collect();
 

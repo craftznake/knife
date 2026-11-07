@@ -1,12 +1,10 @@
 use crate::commands::Output;
+use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
     elb::arg::{AwsElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
-    error::{
-        handle_construction_failure, handle_dispatch_failure, handle_response_error,
-        handle_service_error, handle_timeout_error, handle_unknown_error,
-    },
 };
+use crate::error::KnifeError;
 use aws_sdk_elasticloadbalancingv2::{
     Client,
     types::{
@@ -15,7 +13,6 @@ use aws_sdk_elasticloadbalancingv2::{
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::process;
 
 impl AwsElbCommand {
     pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
@@ -69,62 +66,32 @@ impl GetArg {
 
 // exact_search performs search with exact name
 // Note: AWS doesn't support pagination when specifying load balancer names
-async fn exact_search(
-    client: &Client,
-    name: String,
-) -> Result<Vec<LoadBalancer>, Box<dyn std::error::Error>> {
-    let output = Output::new(false);
-    let request = client
+async fn exact_search(client: &Client, name: String) -> Result<Vec<LoadBalancer>, KnifeError> {
+    let response = match client
         .describe_load_balancers()
         .set_names(Some(vec![name.clone()]))
         .send()
-        .await;
-    match request {
-        Ok(response) => Ok(response.load_balancers().to_vec()),
-        Err(err) => {
-            use aws_sdk_elasticloadbalancingv2::error::SdkError;
-            // Check if it's a LoadBalancerNotFound error before consuming err
-            let is_not_found = matches!(
-                &err,
-                SdkError::ServiceError(se)
-                    if se.err().is_load_balancer_not_found_exception()
-            );
-
-            if is_not_found {
-                output.stderr(&format!("ALB: {name} not found"));
-                output.stderr("Tip: Try without --exact flag for partial/fuzzy matching.");
-                // if the load balancers not found, just return empty vec
-                return Ok(vec![]);
-            }
-
-            let msg = match err {
-                SdkError::ServiceError(service_err) => {
-                    handle_service_error(service_err.err(), "describe load balancers")
-                }
-                SdkError::DispatchFailure(dispatch_err) => {
-                    handle_dispatch_failure(&dispatch_err, "describe load balancers")
-                }
-                SdkError::ConstructionFailure(err) => {
-                    handle_construction_failure(&err, "describe load balancers", false)
-                }
-                SdkError::TimeoutError(err) => {
-                    handle_timeout_error(&err, "describe load balancers", false)
-                }
-                SdkError::ResponseError(err) => {
-                    handle_response_error(&err, "describe load balancers", false)
-                }
-                _ => handle_unknown_error(&err, "describe load balancers", false),
-            };
-            Err(msg.into())
+        .await
+    {
+        Ok(r) => r,
+        Err(e)
+            if e.as_service_error()
+                .is_some_and(|s| s.is_load_balancer_not_found_exception()) =>
+        {
+            eprintln!("ALB: {name} not found");
+            eprintln!("Tip: Try without --exact flag for partial/fuzzy matching.");
+            return Ok(vec![]);
         }
-    }
+        Err(e) => return Err(aws_err("describe load balancers")(e)),
+    };
+    Ok(response.load_balancers().to_vec())
 }
 
 async fn fuzzy_search(
     client: &Client,
     name: String,
     limit: Option<i8>,
-) -> Result<Vec<LoadBalancer>, Box<dyn std::error::Error>> {
+) -> Result<Vec<LoadBalancer>, KnifeError> {
     let mut matched_lbs = Vec::new();
     let mut next_marker: Option<String> = None;
     let page_size = 400; // AWS max is 400
@@ -140,67 +107,38 @@ async fn fuzzy_search(
             request = request.set_marker(Some(marker));
         }
 
-        match request.send().await {
-            Ok(response) => {
-                // Filter matching load balancers from this page
-                let page_matches = response
-                    .load_balancers()
-                    .to_vec()
-                    .iter()
-                    .filter(|lb| {
-                        lb.load_balancer_name()
-                            .unwrap_or("")
-                            .to_lowercase()
-                            .contains(&name)
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>();
+        let response = request.send().await.map_err(aws_err("get ELB"))?;
+        // Filter matching load balancers from this page
+        let page_matches = response
+            .load_balancers()
+            .to_vec()
+            .iter()
+            .filter(|lb| {
+                lb.load_balancer_name()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&name)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
 
-                matched_lbs.extend(page_matches);
+        matched_lbs.extend(page_matches);
 
-                // If limit is specified, check if we have enough results and stop early
-                if let Some(limit) = limit {
-                    let limit = limit as usize;
-                    if matched_lbs.len() >= limit {
-                        matched_lbs.truncate(limit);
-                        break 'read_loop;
-                    }
-                }
-
-                // Check if there are more pages
-                if let Some(marker) = response.next_marker() {
-                    next_marker = Some(marker.to_string());
-                } else {
-                    // No more pages, we've fetched everything
-                    break;
-                }
+        // If limit is specified, check if we have enough results and stop early
+        if let Some(limit) = limit {
+            let limit = limit as usize;
+            if matched_lbs.len() >= limit {
+                matched_lbs.truncate(limit);
+                break 'read_loop;
             }
-            Err(err) => {
-                use aws_sdk_elasticloadbalancingv2::error::SdkError;
+        }
 
-                match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "get ELB");
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "get ELB");
-                    }
-                    SdkError::ConstructionFailure(err) => {
-                        handle_construction_failure(&err, "get ELB", false);
-                    }
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "get ELB", false);
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "get ELB", false);
-                    }
-                    _ => {
-                        handle_unknown_error(&err, "get ELB", false);
-                    }
-                }
-
-                process::exit(1);
-            }
+        // Check if there are more pages
+        if let Some(marker) = response.next_marker() {
+            next_marker = Some(marker.to_string());
+        } else {
+            // No more pages, we've fetched everything
+            break;
         }
     }
     Ok(matched_lbs)
@@ -277,34 +215,7 @@ impl GetRulesArg {
             .set_listener_arn(Some(self.listener_arn.clone()))
             .send()
             .await
-            .map_err(|err| -> Box<dyn std::error::Error> {
-                use aws_sdk_elasticloadbalancingv2::error::SdkError;
-                let error_msg = match err {
-                    SdkError::ServiceError(service_err) => {
-                        handle_service_error(service_err.err(), "describe rules for listener")
-                    }
-                    SdkError::DispatchFailure(dispatch_err) => {
-                        handle_dispatch_failure(&dispatch_err, "describe rules for listener")
-                    }
-                    SdkError::ConstructionFailure(err) => handle_construction_failure(
-                        &err,
-                        "describe rules for listener",
-                        opts.verbose,
-                    ),
-                    SdkError::TimeoutError(err) => {
-                        handle_timeout_error(&err, "describe rules for listener", opts.verbose)
-                    }
-                    SdkError::ResponseError(err) => {
-                        handle_response_error(&err, "describe rules for listener", opts.verbose)
-                    }
-                    _ => handle_unknown_error(&err, "describe rules for listener", opts.verbose),
-                };
-                format!(
-                    "Error: Failed to describe rules for listener: {}",
-                    error_msg
-                )
-                .into()
-            })?
+            .map_err(aws_err("describe rules for listener"))?
             .rules()
             .to_vec();
 
@@ -430,7 +341,7 @@ fn parse_tag_filters(tag_filters: &[String]) -> HashMap<String, String> {
 async fn fetch_rule_tags(
     client: &Client,
     rule_arns: &[String],
-) -> Result<HashMap<String, HashMap<String, String>>, String> {
+) -> Result<HashMap<String, HashMap<String, String>>, KnifeError> {
     let mut result = HashMap::new();
 
     // 20 is fiexed hard limit of number of resources that we could get tags
@@ -441,7 +352,7 @@ async fn fetch_rule_tags(
             .set_resource_arns(Some(rule_arns.to_vec()))
             .send()
             .await
-            .map_err(|e| format!("Failed to describe tags: {e:?}"))?;
+            .map_err(aws_err("describe ELBS tags"))?;
 
         for tag_desc in response.tag_descriptions() {
             if let Some(arn) = tag_desc.resource_arn() {
@@ -630,56 +541,29 @@ impl GetListenersArg {
     ) -> Result<Output, Box<dyn std::error::Error>> {
         let output = Output::new(opts.verbose);
 
-        match client
+        let response = client
             .describe_listeners()
             .set_load_balancer_arn(Some(self.loadbalancer_arn))
             .send()
             .await
-        {
-            Ok(response) => match response.listeners {
-                Some(listeners) => {
-                    let listener_data: Vec<Value> = listeners
-                        .iter()
-                        .map(|l| if opts.verbose { l.long() } else { l.short() })
-                        .collect();
+            .map_err(aws_err("get listener"))?;
+        match response.listeners {
+            Some(listeners) => {
+                let listener_data: Vec<Value> = listeners
+                    .iter()
+                    .map(|l| if opts.verbose { l.long() } else { l.short() })
+                    .collect();
 
-                    output.stdout(&crate::commands::aws::resource::output::render(
-                        &serde_json::to_value(&listener_data)?,
-                        opts.output_format,
-                        crate::commands::aws::resource::output::ResourceKind::ElbListeners,
-                    )?);
-                    Ok(output)
-                }
-                None => {
-                    output.stderr("Empty listener");
-                    Ok(output)
-                }
-            },
-            Err(err) => {
-                use aws_sdk_elasticloadbalancingv2::error::SdkError;
-
-                match err {
-                    SdkError::ServiceError(ref service_err) => {
-                        handle_service_error(service_err.err(), "get listener");
-                    }
-                    SdkError::DispatchFailure(ref dispatch_err) => {
-                        handle_dispatch_failure(dispatch_err, "get listener");
-                    }
-                    SdkError::ConstructionFailure(ref err) => {
-                        handle_construction_failure(err, "get listener", opts.verbose);
-                    }
-                    SdkError::TimeoutError(ref err) => {
-                        handle_timeout_error(err, "get listener", opts.verbose);
-                    }
-                    SdkError::ResponseError(ref err) => {
-                        handle_response_error(err, "get listener", opts.verbose);
-                    }
-                    _ => {
-                        handle_unknown_error(&err, "get listener", opts.verbose);
-                    }
-                }
-
-                Err(format!("Error: Failed to get listener: {}", err).into())
+                output.stdout(&crate::commands::aws::resource::output::render(
+                    &serde_json::to_value(&listener_data)?,
+                    opts.output_format,
+                    crate::commands::aws::resource::output::ResourceKind::ElbListeners,
+                )?);
+                Ok(output)
+            }
+            None => {
+                output.stderr("Empty listener");
+                Ok(output)
             }
         }
     }
