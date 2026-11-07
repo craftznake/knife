@@ -10,6 +10,7 @@ pub struct JwtCommand {
 }
 
 #[derive(Debug, Subcommand)]
+#[allow(clippy::large_enum_variant)] // "this is only parsed once at startup"
 pub enum JwtSubCommand {
     /// Decode decodes a jwt token and get payload value
     Decode(JwtDecodeArgs),

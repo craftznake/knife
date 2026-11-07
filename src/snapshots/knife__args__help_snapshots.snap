@@ -62,7 +62,7 @@ Options:
 ===== knife jwt decode
 Decode decodes a jwt token and get payload value
 
-Usage: decode [OPTIONS] [TOKEN]
+Usage: decode [TOKEN]
 
 Arguments:
   [TOKEN]
@@ -71,9 +71,6 @@ Arguments:
           [default: -]
 
 Options:
-      --insecure
-          Unverified parsed the token
-
   -h, --help
           Print help
 

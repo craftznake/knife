@@ -1,77 +1,65 @@
 use chrono::{Local, TimeZone};
 use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, TableStyle};
 use dialoguer::FuzzySelect;
-use std::{collections::HashSet, io::IsTerminal, process};
+use std::{collections::HashSet, io::IsTerminal};
 
 use crate::{
     commands::{
-        CommandHandler, Output,
+        Output,
         session::arg::{Ls, SessionCommand, SessionSubCommand, Switch},
         utils::setup_ctrlc,
     },
-    error::Result,
+    error::{KnifeError, Result},
 };
 use crate::{
     hc,
     sessions::{self, Session},
 };
 
-pub struct SessionHandler {
-    cmd: SessionCommand,
-}
-
-impl SessionHandler {
-    pub fn new(cmd: SessionCommand) -> Self {
-        Self { cmd }
-    }
-}
-
-impl CommandHandler for SessionHandler {
-    async fn execute(self) -> Result<Output> {
-        let output = Output::new(false);
-        let sessions = collect_sessions();
-        match self.cmd.command {
-            SessionSubCommand::Ls(Ls { json }) => {
-                if json {
-                    output.stdout(&serde_json::to_string_pretty(&sessions)?);
-                } else {
-                    output.stdout(&render(&sessions));
-                }
-            }
-            SessionSubCommand::Switch(Switch { target }) => {
-                if !hc::available() {
-                    return Err("`knife session switch` requires herdr-core's `hc` on PATH".into());
-                }
-                if !std::io::stdin().is_terminal() {
-                    return Err("`knife session switch` requires a TTY".into());
-                }
-                setup_ctrlc(&output);
-
-                let candidates: Vec<&Session> = sessions
-                    .iter()
-                    .filter(|session| session.hc_terminal.is_some())
-                    .collect();
-                if candidates.is_empty() {
-                    return Err(
-                        "No hc-backed knife sessions. Start one with `knife aws login --hc <alias>`."
-                            .into(),
-                    );
-                }
-
-                let address = match target {
-                    Some(target) => resolve_target(&candidates, &target)?,
-                    None if candidates.len() == 1 => candidates[0]
-                        .hc_terminal
-                        .clone()
-                        .expect("candidate is hc-backed"),
-                    None => pick(&candidates)?,
-                };
-                let err = hc::attach(&address);
-                return Err(format!("failed to attach to hc terminal '{address}': {err}").into());
+pub fn run(cmd: SessionCommand) -> Result<Output> {
+    let output = Output::new(false);
+    let sessions = collect_sessions();
+    match cmd.command {
+        SessionSubCommand::Ls(Ls { json }) => {
+            if json {
+                output.stdout(&serde_json::to_string_pretty(&sessions)?);
+            } else {
+                output.stdout(&render(&sessions));
             }
         }
-        Ok(output)
+        SessionSubCommand::Switch(Switch { target }) => {
+            if !hc::available() {
+                return Err("`knife session switch` requires herdr-core's `hc` on PATH".into());
+            }
+            if !std::io::stdin().is_terminal() {
+                return Err("`knife session switch` requires a TTY".into());
+            }
+            setup_ctrlc(&output);
+
+            let candidates: Vec<&Session> = sessions
+                .iter()
+                .filter(|session| session.hc_terminal.is_some())
+                .collect();
+            if candidates.is_empty() {
+                return Err(
+                    "No hc-backed knife sessions. Start one with `knife aws login --hc <alias>`."
+                        .into(),
+                );
+            }
+
+            let address = match target {
+                Some(target) => resolve_target(&candidates, &target)?,
+                None if candidates.len() == 1 => candidates[0]
+                    .hc_terminal
+                    .clone()
+                    .expect("candidate is hc-backed"),
+                None => pick(&candidates)?,
+            };
+            let err = hc::attach(&address);
+            return Err(format!("failed to attach to hc terminal '{address}': {err}").into());
+        }
     }
+    Ok(output)
 }
 
 /// Local session records plus hc terminals that carry knife labels but whose
@@ -167,7 +155,7 @@ fn pick(candidates: &[&Session]) -> Result<String> {
             .expect("candidate is hc-backed")),
         Ok(None) | Err(_) => {
             eprintln!("\nSelection cancelled");
-            process::exit(1);
+            Err(KnifeError::Cancelled)
         }
     }
 }

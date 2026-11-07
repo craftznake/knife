@@ -2,6 +2,7 @@ pub mod arg;
 pub mod error;
 pub mod handler;
 pub mod utils;
+pub use handler::run;
 
 pub mod asg;
 pub mod console;

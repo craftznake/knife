@@ -11,20 +11,43 @@ use crate::{
     aliases::{self, Alias},
     aws_profiles,
     commands::{
-        CommandHandler, Output,
+        Output,
         alias::arg::{Add, AliasCommand, AliasSubCommand, Ls, Show},
     },
     error::Result,
     kubeconfig,
 };
 
-pub struct AliasHandler {
-    cmd: AliasCommand,
-}
-
-impl AliasHandler {
-    pub fn new(cmd: AliasCommand) -> Self {
-        Self { cmd }
+pub fn run(cmd: AliasCommand) -> Result<Output> {
+    let output = Output::new(false);
+    match cmd.command {
+        AliasSubCommand::Ls(Ls { json }) => {
+            let views: Vec<AliasView> = aliases::list().iter().map(AliasView::from_alias).collect();
+            if json {
+                output.stdout(&serde_json::to_string_pretty(&views)?);
+            } else {
+                output.stdout(&render(&views));
+            }
+            Ok(output)
+        }
+        AliasSubCommand::Show(Show { name, json }) => {
+            let alias = aliases::find(&name).ok_or_else(|| format!("alias '{name}' not found"))?;
+            let view = AliasView::from_alias(&alias);
+            if json {
+                output.stdout(&serde_json::to_string_pretty(&view)?);
+            } else {
+                output.stdout(&render(std::slice::from_ref(&view)));
+            }
+            Ok(output)
+        }
+        AliasSubCommand::Add(Add {
+            name,
+            profile,
+            force,
+        }) => {
+            add(&output, &name, profile.as_deref(), force)?;
+            Ok(output)
+        }
     }
 }
 
@@ -65,43 +88,6 @@ impl AliasView {
             profiles,
             current_context: info.as_ref().and_then(|info| info.current_context.clone()),
             contexts: info.map(|info| info.contexts).unwrap_or_default(),
-        }
-    }
-}
-
-impl CommandHandler for AliasHandler {
-    async fn execute(self) -> Result<Output> {
-        let output = Output::new(false);
-        match self.cmd.command {
-            AliasSubCommand::Ls(Ls { json }) => {
-                let views: Vec<AliasView> =
-                    aliases::list().iter().map(AliasView::from_alias).collect();
-                if json {
-                    output.stdout(&serde_json::to_string_pretty(&views)?);
-                } else {
-                    output.stdout(&render(&views));
-                }
-                Ok(output)
-            }
-            AliasSubCommand::Show(Show { name, json }) => {
-                let alias =
-                    aliases::find(&name).ok_or_else(|| format!("alias '{name}' not found"))?;
-                let view = AliasView::from_alias(&alias);
-                if json {
-                    output.stdout(&serde_json::to_string_pretty(&view)?);
-                } else {
-                    output.stdout(&render(std::slice::from_ref(&view)));
-                }
-                Ok(output)
-            }
-            AliasSubCommand::Add(Add {
-                name,
-                profile,
-                force,
-            }) => {
-                add(&output, &name, profile.as_deref(), force)?;
-                Ok(output)
-            }
         }
     }
 }

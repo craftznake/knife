@@ -1,11 +1,10 @@
-use std::process::{self};
-
 use dialoguer::FuzzySelect;
 
 use crate::aws_profiles::get_sso_profiles;
 use crate::commands::Output;
 use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::console::arg::{AwsConsoleCommand, ConsoleSubCommand, Login};
+use crate::error::KnifeError;
 
 impl AwsConsoleCommand {
     pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
@@ -63,7 +62,7 @@ impl Login {
                     Ok(None) | Err(_) => {
                         // Restore cursor visibility on exit
                         output.stderr("\nSelection cancelled");
-                        process::exit(1);
+                        return Err(KnifeError::Cancelled);
                     }
                 }
             }

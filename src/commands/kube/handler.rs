@@ -3,140 +3,129 @@ use dialoguer::FuzzySelect;
 use serde_json::json;
 use std::io::IsTerminal;
 
+use crate::error::KnifeError;
 use crate::kubeconfig;
 use crate::{
     commands::{
-        CommandHandler, Output,
+        Output,
         kube::arg::{Current, KubeCommand, KubeListFormat, KubeSubCommand, Ls, Ns, Use},
         utils::setup_ctrlc,
     },
     error::Result,
 };
 
-pub struct KubeHandler {
-    cmd: KubeCommand,
-}
+pub fn run(cmd: KubeCommand) -> Result<Output> {
+    let output = Output::new(false);
+    let KubeCommand {
+        kubeconfig,
+        command,
+        context,
+    } = cmd;
 
-impl KubeHandler {
-    pub fn new(cmd: KubeCommand) -> Self {
-        Self { cmd }
-    }
-}
+    let path = kubeconfig.unwrap_or_else(kubeconfig::active_path);
+    let command = match (command, context) {
+        (Some(command), None) => command,
+        (None, Some(context)) => KubeSubCommand::Use(Use {
+            context: Some(context),
+        }),
+        (None, None) => KubeSubCommand::Ls(Ls {
+            format: KubeListFormat::Short,
+            json: false,
+            all: false,
+        }),
+        (Some(_), Some(_)) => {
+            return Err("a context cannot be combined with a kube subcommand".into());
+        }
+    };
 
-impl CommandHandler for KubeHandler {
-    async fn execute(self) -> Result<Output> {
-        let output = Output::new(false);
-        let KubeCommand {
-            kubeconfig,
-            command,
-            context,
-        } = self.cmd;
-        let path = kubeconfig.unwrap_or_else(kubeconfig::active_path);
-
-        let command = match (command, context) {
-            (Some(command), None) => command,
-            (None, Some(context)) => KubeSubCommand::Use(Use {
-                context: Some(context),
-            }),
-            (None, None) => KubeSubCommand::Ls(Ls {
-                format: KubeListFormat::Short,
-                json: false,
-                all: false,
-            }),
-            (Some(_), Some(_)) => {
-                return Err("a context cannot be combined with a kube subcommand".into());
-            }
-        };
-
-        match command {
-            KubeSubCommand::Ls(Ls { format, json, all }) => {
-                let info = kubeconfig::inspect(&path)?;
-                let account = if all {
-                    None
-                } else {
-                    crate::aws_profiles::current_account_id()
-                };
-                let contexts = kubeconfig::contexts_for_account(&info.contexts, account.as_deref());
-                if json || format == KubeListFormat::Json {
-                    output.stdout(&serde_json::to_string_pretty(&json!({
-                        "kubeconfig": path.display().to_string(),
-                        "account": account,
-                        "current_context": info.current_context,
-                        "namespace": info.namespace,
-                        "contexts": contexts,
-                    }))?);
-                } else {
-                    output.stdout(&render_contexts(
-                        &path,
-                        &info,
-                        &contexts,
-                        account.as_deref(),
-                        format == KubeListFormat::Wide,
-                    ));
-                }
-            }
-            KubeSubCommand::Current(Current { json }) => {
-                let info = kubeconfig::inspect(&path)?;
-                let namespace = info
-                    .namespace
-                    .clone()
-                    .unwrap_or_else(|| "default".to_string());
-                if json {
-                    output.stdout(&serde_json::to_string_pretty(&json!({
-                        "kubeconfig": path.display().to_string(),
-                        "context": info.current_context,
-                        "namespace": namespace,
-                    }))?);
-                } else {
-                    output.stdout(&format!(
-                        "context:    {}\nnamespace:  {}\nkubeconfig: {}",
-                        info.current_context.as_deref().unwrap_or("-"),
-                        namespace,
-                        path.display()
-                    ));
-                }
-            }
-            KubeSubCommand::Use(Use { context }) => {
-                let info = kubeconfig::inspect(&path)?;
-                if info.contexts.is_empty() {
-                    return Err(format!("no contexts found in {}", path.display()).into());
-                }
-
-                let requested = match context {
-                    Some(context) => context,
-                    None => select_context(&output, &info, &path)?,
-                };
-                let context = info.resolve_context(&requested).ok_or_else(|| {
-                    format!(
-                        "context '{}' not found in {} (available: {})",
-                        requested,
-                        path.display(),
-                        info.contexts.join(", ")
-                    )
-                })?;
-
-                kubeconfig::set_current_context(&path, context)?;
-                let updated = kubeconfig::inspect(&path)?;
-                output.stderr(&format!(
-                    "switched {} to context '{}' (namespace: {})",
-                    path.display(),
-                    kubeconfig::short_context(context),
-                    updated.namespace.as_deref().unwrap_or("default")
+    match command {
+        KubeSubCommand::Ls(Ls { format, json, all }) => {
+            let info = kubeconfig::inspect(&path)?;
+            let account = if all {
+                None
+            } else {
+                crate::aws_profiles::current_account_id()
+            };
+            let contexts = kubeconfig::contexts_for_account(&info.contexts, account.as_deref());
+            if json || format == KubeListFormat::Json {
+                output.stdout(&serde_json::to_string_pretty(&json!({
+                    "kubeconfig": path.display().to_string(),
+                    "account": account,
+                    "current_context": info.current_context,
+                    "namespace": info.namespace,
+                    "contexts": contexts,
+                }))?);
+            } else {
+                output.stdout(&render_contexts(
+                    &path,
+                    &info,
+                    &contexts,
+                    account.as_deref(),
+                    format == KubeListFormat::Wide,
                 ));
             }
-            KubeSubCommand::Ns(Ns { namespace }) => {
-                kubeconfig::set_namespace(&path, &namespace)?;
-                let updated = kubeconfig::inspect(&path)?;
-                output.stderr(&format!(
-                    "set namespace '{}' on context '{}' in {}",
+        }
+        KubeSubCommand::Current(Current { json }) => {
+            let info = kubeconfig::inspect(&path)?;
+            let namespace = info
+                .namespace
+                .clone()
+                .unwrap_or_else(|| "default".to_string());
+            if json {
+                output.stdout(&serde_json::to_string_pretty(&json!({
+                    "kubeconfig": path.display().to_string(),
+                    "context": info.current_context,
+                    "namespace": namespace,
+                }))?);
+            } else {
+                output.stdout(&format!(
+                    "context:    {}\nnamespace:  {}\nkubeconfig: {}",
+                    info.current_context.as_deref().unwrap_or("-"),
                     namespace,
-                    updated.current_context.as_deref().unwrap_or("-"),
                     path.display()
                 ));
             }
         }
-        Ok(output)
+        KubeSubCommand::Use(Use { context }) => {
+            let info = kubeconfig::inspect(&path)?;
+            if info.contexts.is_empty() {
+                return Err(format!("no contexts found in {}", path.display()).into());
+            }
+
+            let requested = match context {
+                Some(context) => context,
+                None => select_context(&output, &info, &path)?,
+            };
+            let context = info.resolve_context(&requested).ok_or_else(|| {
+                format!(
+                    "context '{}' not found in {} (available: {})",
+                    requested,
+                    path.display(),
+                    info.contexts.join(", ")
+                )
+            })?;
+
+            kubeconfig::set_current_context(&path, context)?;
+            let updated = kubeconfig::inspect(&path)?;
+            output.stderr(&format!(
+                "switched {} to context '{}' (namespace: {})",
+                path.display(),
+                kubeconfig::short_context(context),
+                updated.namespace.as_deref().unwrap_or("default")
+            ));
+        }
+        KubeSubCommand::Ns(Ns { namespace }) => {
+            kubeconfig::set_namespace(&path, &namespace)?;
+            let updated = kubeconfig::inspect(&path)?;
+            output.stderr(&format!(
+                "set namespace '{}' on context '{}' in {}",
+                namespace,
+                updated.current_context.as_deref().unwrap_or("-"),
+                path.display()
+            ));
+        }
     }
+    Ok(output)
 }
 
 fn select_context(
@@ -185,7 +174,7 @@ fn select_context(
         Ok(Some(index)) => Ok(contexts[index].clone()),
         Ok(None) | Err(_) => {
             eprintln!("\nSelection cancelled");
-            std::process::exit(1);
+            Err(KnifeError::Cancelled)
         }
     }
 }

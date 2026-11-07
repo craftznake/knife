@@ -236,7 +236,7 @@ fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias> {
         Ok(Some(index)) => Ok(aliases.swap_remove(index)),
         Ok(None) | Err(_) => {
             output.stderr("\nSelection cancelled");
-            process::exit(1);
+            Err(KnifeError::Cancelled)
         }
     }
 }
@@ -275,7 +275,7 @@ fn select_profile(output: &Output, config_path: &Path, alias: &str) -> Result<St
         Ok(Some(index)) => Ok(profiles[index].name.clone()),
         Ok(None) | Err(_) => {
             output.stderr("\nSelection cancelled");
-            process::exit(1);
+            Err(KnifeError::Cancelled)
         }
     }
 }

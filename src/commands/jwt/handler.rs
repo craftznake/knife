@@ -6,30 +6,19 @@ use std::collections::HashSet;
 
 use crate::{
     commands::{
-        CommandHandler, JwtCommand, Output,
+        JwtCommand, Output,
         jwt::arg::{JwtDecodeArgs, JwtEncodeArgs, JwtSubCommand, SupportedAlgorithms},
     },
     error::{KnifeError, Result},
 };
 
-pub struct JwtHandler {
-    cmd: JwtCommand,
-}
-
-impl JwtHandler {
-    pub fn new(cmd: JwtCommand) -> Self {
-        Self { cmd }
+pub fn run(cmd: JwtCommand) -> Result<Output> {
+    match cmd.command {
+        JwtSubCommand::Encode(c) => handle_encode(c),
+        JwtSubCommand::Decode(c) => handle_decode(c),
     }
 }
 
-impl CommandHandler for JwtHandler {
-    async fn execute(self) -> Result<Output> {
-        match self.cmd.command {
-            JwtSubCommand::Encode(cmd) => handle_encode(cmd),
-            JwtSubCommand::Decode(cmd) => handle_decode(cmd),
-        }
-    }
-}
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
     #[serde(flatten)]

@@ -20,7 +20,7 @@ use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    commands::{CommandHandler, EchoCommand, Output},
+    commands::{EchoCommand, Output},
     error::Result,
 };
 
@@ -29,28 +29,28 @@ const MAX_DELAY_MS: u64 = 100;
 const BODY_LIMIT_BYTES: usize = 2048;
 const LOG_DATE_FORMAT: &str = "%Y/%m/%d %H:%M:%S";
 
-pub struct EchoHandler {
+struct EchoHandler {
     listen_addr: String,
     response_text: String,
     debug: bool,
     stats: Arc<DashMap<String, AtomicU64>>,
 }
-impl CommandHandler for EchoHandler {
-    /// Main execution method - starts the web server with graceful shutdown
-    async fn execute(self) -> Result<Output> {
-        let output = Output::new(self.debug);
-        output.stderr(&format!(
-            "Starting echo server on {} with response text: {}",
-            self.listen_addr, self.response_text
-        ));
 
-        let bind_addr = self.listen_addr.clone();
-        let handler = Arc::new(self);
-        let app = build_router(handler.clone());
+/// Main execution method - starts the web server with graceful shutdown
+pub async fn run(cmd: EchoCommand) -> Result<Output> {
+    let output = Output::new(cmd.debug);
+    let handler = EchoHandler::new(cmd);
+    output.stderr(&format!(
+        "Starting echo server on {} with response text: {}",
+        handler.listen_addr, handler.response_text
+    ));
 
-        handler.start_server(app, &bind_addr).await?;
-        Ok(output)
-    }
+    let bind_addr = handler.listen_addr.clone();
+    let handler = Arc::new(handler);
+    let app = build_router(handler.clone());
+
+    handler.start_server(app, &bind_addr).await?;
+    Ok(output)
 }
 
 impl EchoHandler {

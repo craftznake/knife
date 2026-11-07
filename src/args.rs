@@ -3,11 +3,11 @@ use crate::{
         AliasCommand, AwsCommand, Base64Command, EchoCommand, JwtCommand, KubeCommand,
         SessionCommand,
     },
+    error::{KnifeError, Result},
     shells::Shell,
 };
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::generate;
-use std::process;
 
 #[derive(Debug, Parser)]
 #[clap(author, version, about)]
@@ -25,7 +25,7 @@ pub enum Command {
     /// Base64 command - works with base64
     Base64(Base64Command),
     /// AWS command - works with aws components
-    Aws(Box<AwsCommand>),
+    Aws(AwsCommand),
     /// Alias command - inspect and register AWS/kubeconfig aliases
     Alias(AliasCommand),
     /// Kube command - inspect and switch the active kubeconfig context
@@ -45,7 +45,7 @@ pub struct CompletionCommand {
 }
 
 impl CompletionCommand {
-    pub fn execute(&self) {
+    pub fn execute(&self) -> Result<()> {
         let user_shell = if let Some(shell) = self.shell {
             shell
         } else {
@@ -53,7 +53,7 @@ impl CompletionCommand {
                 // Auto-detect from SHELL environment variable
                 eprintln!("shell not inputed, try to get from env");
             }
-            self.detect_shell()
+            self.detect_shell()?
         };
 
         let mut cmd = KnifeArgs::command();
@@ -72,21 +72,24 @@ impl CompletionCommand {
             .completer(exe.to_string_lossy())
             .complete();
         generate(shell, &mut cmd, "knife", &mut std::io::stdout());
+        Ok(())
     }
 
-    fn detect_shell(&self) -> Shell {
+    fn detect_shell(&self) -> Result<Shell> {
         let shell_path = match std::env::var("SHELL") {
             Ok(path) => path,
             Err(_) => {
-                eprintln!("SHELL environment variable not found");
-                eprintln!("Usage: knife completion [bash|zsh|fish]");
-                process::exit(1);
+                return Err(KnifeError::NotFound {
+                    kind: "ENV variable",
+                    hint: Some("age: knife completion [bash|zsh|fish]"),
+                    name: "SHELL".to_string(),
+                });
             }
         };
 
         let shell_name = shell_path.rsplit('/').next().unwrap_or(&shell_path);
 
-        match shell_name {
+        let shell = match shell_name {
             "zsh" => Shell::Zsh,
             "bash" => Shell::Bash,
             "fish" => Shell::Fish,
@@ -94,9 +97,13 @@ impl CompletionCommand {
                 eprintln!("Unsupported shell: {}", shell_name);
                 eprintln!("Supported shells: bash, zsh, fish");
                 eprintln!("Usage: knife completion [bash|zsh|fish]");
-                process::exit(1);
+                return Err(KnifeError::InvalidInput(format!(
+                    "Unsupported shell: {}",
+                    shell_name
+                )));
             }
-        }
+        };
+        Ok(shell)
     }
 }
 
