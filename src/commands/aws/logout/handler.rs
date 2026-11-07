@@ -5,7 +5,7 @@ use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::logout::arg::AwsLogoutCommand;
 
 impl AwsLogoutCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
         let output = Output::new(opts.verbose);
 
         // Perform SSO logout
@@ -22,7 +22,7 @@ impl AwsLogoutCommand {
     }
 }
 
-async fn sso_logout(profile: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+async fn sso_logout(profile: Option<&str>) -> crate::error::Result<()> {
     // Execute aws sso logout command
     let mut cmd = Command::new("aws");
     cmd.arg("sso").arg("logout");

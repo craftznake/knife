@@ -8,7 +8,7 @@ use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::console::arg::{AwsConsoleCommand, ConsoleSubCommand, Login};
 
 impl AwsConsoleCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
         match self.command {
             ConsoleSubCommand::Login(args) => args.execute(opts.verbose).await,
         }
@@ -16,7 +16,7 @@ impl AwsConsoleCommand {
 }
 
 impl Login {
-    async fn execute(self, verbose: bool) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, verbose: bool) -> crate::error::Result<Output> {
         let output = Output::new(verbose);
         // Same resolution as the rest of knife: --profile, then the profile
         // pinned by `knife aws login` in this shell.

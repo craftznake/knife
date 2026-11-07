@@ -10,6 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::error::{KnifeError, Result};
+
 /// How long before expiry a cached SSO token is considered unusable.
 const TOKEN_EXPIRY_SKEW_SECS: i64 = 60;
 
@@ -28,27 +30,31 @@ pub struct SsoProfile {
 ///
 /// `AWS_CONFIG_FILE` wins so commands run inside a knife-pinned shell keep
 /// reading the alias file rather than `~/.aws/config`.
-pub fn aws_config_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
+pub fn aws_config_path() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("AWS_CONFIG_FILE")
         && !path.is_empty()
     {
         return Ok(PathBuf::from(path));
     }
-    let home = std::env::var("HOME").map_err(|_| -> Box<dyn std::error::Error> {
-        "HOME environment variable not set".into()
+    let home = std::env::var("HOME").map_err(|_| -> KnifeError {
+        KnifeError::NotFound {
+            kind: "aws config path",
+            name: "aws.config".into(),
+            hint: Some("HOME environment variable not set"),
+        }
     })?;
     Ok(PathBuf::from(home).join(".aws/config"))
 }
 
 /// Read profiles from `~/.aws/config` or `$AWS_CONFIG_FILE`.
-pub fn get_sso_profiles() -> Result<Vec<SsoProfile>, Box<dyn std::error::Error>> {
+pub fn get_sso_profiles() -> Result<Vec<SsoProfile>> {
     sso_profiles_from(&aws_config_path()?)
 }
 
 /// Get all SSO profiles from a specific config file using the INI parser.
 ///
 /// Returns profiles that have `sso_start_url` or `sso_session` configured.
-pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>, Box<dyn std::error::Error>> {
+pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>> {
     if !path.exists() {
         return Err(format!("AWS config file not found: {}", path.display()).into());
     }

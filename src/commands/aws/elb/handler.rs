@@ -4,7 +4,7 @@ use crate::commands::aws::{
     arg::GlobalOptions,
     elb::arg::{AwsElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
 };
-use crate::error::KnifeError;
+use crate::error::Result;
 use aws_sdk_elasticloadbalancingv2::{
     Client,
     types::{
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 impl AwsElbCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             ElbSubCommand::Get(args) => args.execute(&client, opts).await,
@@ -26,11 +26,7 @@ impl AwsElbCommand {
 }
 
 impl GetArg {
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
         let output = Output::new(opts.verbose);
         if opts.verbose {
             output.stderr("Searching for ELB...");
@@ -66,7 +62,7 @@ impl GetArg {
 
 // exact_search performs search with exact name
 // Note: AWS doesn't support pagination when specifying load balancer names
-async fn exact_search(client: &Client, name: String) -> Result<Vec<LoadBalancer>, KnifeError> {
+async fn exact_search(client: &Client, name: String) -> Result<Vec<LoadBalancer>> {
     let response = match client
         .describe_load_balancers()
         .set_names(Some(vec![name.clone()]))
@@ -91,7 +87,7 @@ async fn fuzzy_search(
     client: &Client,
     name: String,
     limit: Option<i8>,
-) -> Result<Vec<LoadBalancer>, KnifeError> {
+) -> Result<Vec<LoadBalancer>> {
     let mut matched_lbs = Vec::new();
     let mut next_marker: Option<String> = None;
     let page_size = 400; // AWS max is 400
@@ -202,11 +198,7 @@ impl LoadBalancerExt for LoadBalancer {
 }
 
 impl GetRulesArg {
-    pub async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
         let output = Output::new(opts.verbose);
 
         // Fetch all rules from the listener
@@ -341,7 +333,7 @@ fn parse_tag_filters(tag_filters: &[String]) -> HashMap<String, String> {
 async fn fetch_rule_tags(
     client: &Client,
     rule_arns: &[String],
-) -> Result<HashMap<String, HashMap<String, String>>, KnifeError> {
+) -> Result<HashMap<String, HashMap<String, String>>> {
     let mut result = HashMap::new();
 
     // 20 is fiexed hard limit of number of resources that we could get tags
@@ -534,11 +526,7 @@ impl ActionExt for Action {
     }
 }
 impl GetListenersArg {
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
         let output = Output::new(opts.verbose);
 
         let response = client

@@ -13,7 +13,7 @@ use crate::error::{AwsErrorKind, KnifeError};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
 impl AwsAsgCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
         let client = Client::new(&opts.sdk_config);
         let name = self.name.clone();
         match self.command {
@@ -29,7 +29,7 @@ impl AwsAsgCommand {
         client: &Client,
         opts: &GlobalOptions,
         name: &str,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    ) -> crate::error::Result<Output> {
         match get_asg_details(client, name, opts.verbose).await {
             Ok(asg) => {
                 let output = Output::new(opts.verbose);
@@ -46,10 +46,7 @@ impl AwsAsgCommand {
 }
 
 #[allow(dead_code)]
-pub async fn get_asg(
-    name: String,
-    opts: GlobalOptions,
-) -> Result<Output, Box<dyn std::error::Error>> {
+pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<Output> {
     let client = Client::new(&opts.sdk_config);
     match get_asg_details(&client, &name, opts.verbose).await {
         Ok(asg) => {
@@ -308,7 +305,7 @@ impl ScaleArg {
         name: String,
         client: &Client,
         opts: &GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    ) -> crate::error::Result<Output> {
         if name.is_empty() {
             return Err("Error: Invalid ASG name.".into());
         }
@@ -396,7 +393,7 @@ impl DetachInstancesArg {
         name: String,
         client: &Client,
         opts: &GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    ) -> crate::error::Result<Output> {
         let response = client
             .detach_instances()
             .set_instance_ids(Some(self.ids))
@@ -444,7 +441,7 @@ impl AttachInstancesArg {
         name: String,
         client: &Client,
         opts: &GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    ) -> crate::error::Result<Output> {
         client
             .attach_instances()
             .set_instance_ids(Some(self.ids))

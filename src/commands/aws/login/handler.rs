@@ -13,11 +13,12 @@ use crate::{
     aliases::{self, Alias},
     aws_profiles,
     commands::{Output, aws::login::arg::AwsLoginCommand, utils::setup_ctrlc},
+    error::{KnifeError, Result},
     hc, kubeconfig, sessions,
 };
 
 impl AwsLoginCommand {
-    pub async fn execute(self, verbose: bool) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, verbose: bool) -> Result<Output> {
         let output = Output::new(verbose);
         migrate_legacy_state(&output);
 
@@ -147,11 +148,7 @@ impl AwsLoginCommand {
     }
 }
 
-fn resolve_alias(
-    output: &Output,
-    requested: Option<&str>,
-    profile: Option<&str>,
-) -> Result<Alias, Box<dyn std::error::Error>> {
+fn resolve_alias(output: &Output, requested: Option<&str>, profile: Option<&str>) -> Result<Alias> {
     if let Some(name) = requested {
         return aliases::find(name).ok_or_else(|| {
             format!(
@@ -194,7 +191,7 @@ fn resolve_alias(
     select_alias(output, aliases)
 }
 
-fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias, Box<dyn std::error::Error>> {
+fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias> {
     let mut aliases: Vec<Alias> = aliases
         .into_iter()
         .filter(|alias| alias.has_aws_config())
@@ -244,11 +241,7 @@ fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias, Box<dyn s
     }
 }
 
-fn select_profile(
-    output: &Output,
-    config_path: &Path,
-    alias: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
+fn select_profile(output: &Output, config_path: &Path, alias: &str) -> Result<String> {
     let mut profiles = aws_profiles::sso_profiles_from(config_path)?;
     if profiles.is_empty() {
         output.stderr(&format!(
@@ -293,10 +286,7 @@ struct KubePin {
     context: Option<String>,
 }
 
-fn resolve_kube(
-    alias: &Alias,
-    requested: Option<&str>,
-) -> Result<KubePin, Box<dyn std::error::Error>> {
+fn resolve_kube(alias: &Alias, requested: Option<&str>) -> Result<KubePin> {
     let Some(source) = alias.kubeconfig.clone() else {
         if requested.is_some() {
             return Err(format!(
@@ -340,7 +330,7 @@ fn prepare_kubeconfig(
     session_id: &str,
     kube: &KubePin,
     requested: Option<&str>,
-) -> Result<Option<PathBuf>, Box<dyn std::error::Error>> {
+) -> Result<Option<PathBuf>> {
     let Some(source) = kube.source.as_ref() else {
         return Ok(None);
     };
@@ -353,8 +343,10 @@ fn prepare_kubeconfig(
     }
 
     let destination =
-        sessions::kubeconfig_path(session_id).ok_or_else(|| -> Box<dyn std::error::Error> {
-            "could not resolve sessions directory".into()
+        sessions::kubeconfig_path(session_id).ok_or_else(|| KnifeError::NotFound {
+            kind: "kubeconfig",
+            name: session_id.into(),
+            hint: Some("could not resolve sessions directory"),
         })?;
     kubeconfig::write_with_context(source, &destination, context)?;
     Ok(Some(destination))
@@ -386,11 +378,7 @@ fn migrate_legacy_state(output: &Output) {
 /// `exec` (rather than spawn + wait) keeps a single process in the pane, so
 /// signals, job control and the shell's exit code behave as if you had
 /// started the shell yourself.
-fn pin_and_exec(
-    output: &Output,
-    session: &sessions::Session,
-    shell: &str,
-) -> Result<Output, Box<dyn std::error::Error>> {
+fn pin_and_exec(output: &Output, session: &sessions::Session, shell: &str) -> Result<Output> {
     output.stderr(&format!(
         "knife session {}: alias={} profile={} region={} context={} (exit the shell to leave)",
         session.id,
@@ -431,7 +419,7 @@ fn start_hc_session(
     output: &Output,
     mut session: sessions::Session,
     shell: &str,
-) -> Result<Output, Box<dyn std::error::Error>> {
+) -> Result<Output> {
     let labels = hc_labels(&session);
     let env = sessions::pinned_env(&session);
     let cwd = session
@@ -454,7 +442,10 @@ fn start_hc_session(
             // Do not leave a private kubeconfig behind for a terminal that
             // never started.
             sessions::remove(&session.id);
-            return Err(err);
+            return Err(KnifeError::External {
+                program: "hc",
+                detail: format!("{err}"),
+            });
         }
     };
 
@@ -512,7 +503,7 @@ fn hc_labels(session: &sessions::Session) -> BTreeMap<String, String> {
     labels
 }
 
-fn sso_login(profile: &str, config_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn sso_login(profile: &str, config_path: &Path) -> Result<()> {
     match Command::new("aws")
         .arg("sso")
         .arg("login")

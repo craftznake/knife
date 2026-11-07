@@ -3,12 +3,15 @@ use dialoguer::FuzzySelect;
 use serde_json::json;
 use std::io::IsTerminal;
 
-use crate::commands::{
-    CommandHandler, Output,
-    kube::arg::{Current, KubeCommand, KubeListFormat, KubeSubCommand, Ls, Ns, Use},
-    utils::setup_ctrlc,
-};
 use crate::kubeconfig;
+use crate::{
+    commands::{
+        CommandHandler, Output,
+        kube::arg::{Current, KubeCommand, KubeListFormat, KubeSubCommand, Ls, Ns, Use},
+        utils::setup_ctrlc,
+    },
+    error::Result,
+};
 
 pub struct KubeHandler {
     cmd: KubeCommand,
@@ -21,7 +24,7 @@ impl KubeHandler {
 }
 
 impl CommandHandler for KubeHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         let output = Output::new(false);
         let KubeCommand {
             kubeconfig,
@@ -140,7 +143,7 @@ fn select_context(
     output: &Output,
     info: &kubeconfig::KubeConfig,
     path: &std::path::Path,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         return Err("no context given and stdin is not a TTY; pass a context name".into());
     }

@@ -25,7 +25,7 @@ pub enum Command {
     /// Base64 command - works with base64
     Base64(Base64Command),
     /// AWS command - works with aws components
-    Aws(AwsCommand),
+    Aws(Box<AwsCommand>),
     /// Alias command - inspect and register AWS/kubeconfig aliases
     Alias(AliasCommand),
     /// Kube command - inspect and switch the active kubeconfig context

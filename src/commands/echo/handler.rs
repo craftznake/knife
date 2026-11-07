@@ -19,7 +19,10 @@ use tokio::{signal, time::sleep};
 use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
 
-use crate::commands::{CommandHandler, EchoCommand, Output};
+use crate::{
+    commands::{CommandHandler, EchoCommand, Output},
+    error::Result,
+};
 
 // Constants
 const MAX_DELAY_MS: u64 = 100;
@@ -34,7 +37,7 @@ pub struct EchoHandler {
 }
 impl CommandHandler for EchoHandler {
     /// Main execution method - starts the web server with graceful shutdown
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         let output = Output::new(self.debug);
         output.stderr(&format!(
             "Starting echo server on {} with response text: {}",
@@ -61,11 +64,7 @@ impl EchoHandler {
         }
     }
 
-    async fn start_server(
-        &self,
-        app: Router,
-        bind_addr: &str,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn start_server(&self, app: Router, bind_addr: &str) -> Result<Output> {
         let mut output = Output::new(self.debug);
         let listener = tokio::net::TcpListener::bind(bind_addr).await?;
         let local_addr = listener.local_addr()?;
@@ -75,7 +74,7 @@ impl EchoHandler {
 
         tokio::select! {
             result = server => {
-                result.map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+                result?;
             },
             _ = Self::shutdown_signal() => {
                 output.stderr("\nShutdown signal received, stopping server...");

@@ -3,10 +3,13 @@ use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, 
 use dialoguer::FuzzySelect;
 use std::{collections::HashSet, io::IsTerminal, process};
 
-use crate::commands::{
-    CommandHandler, Output,
-    session::arg::{Ls, SessionCommand, SessionSubCommand, Switch},
-    utils::setup_ctrlc,
+use crate::{
+    commands::{
+        CommandHandler, Output,
+        session::arg::{Ls, SessionCommand, SessionSubCommand, Switch},
+        utils::setup_ctrlc,
+    },
+    error::Result,
 };
 use crate::{
     hc,
@@ -24,7 +27,7 @@ impl SessionHandler {
 }
 
 impl CommandHandler for SessionHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         let output = Output::new(false);
         let sessions = collect_sessions();
         match self.cmd.command {
@@ -96,10 +99,7 @@ fn collect_sessions() -> Vec<Session> {
     sessions
 }
 
-fn resolve_target(
-    candidates: &[&Session],
-    target: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
+fn resolve_target(candidates: &[&Session], target: &str) -> Result<String> {
     let matches: Vec<&Session> = candidates
         .iter()
         .copied()
@@ -130,7 +130,7 @@ fn resolve_target(
     }
 }
 
-fn pick(candidates: &[&Session]) -> Result<String, Box<dyn std::error::Error>> {
+fn pick(candidates: &[&Session]) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         return Err("interactive session selection requires a TTY; pass a session id".into());
     }

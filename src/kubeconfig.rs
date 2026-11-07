@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::fsutil;
+use crate::{error::Result, fsutil};
 
 #[derive(Debug, Clone, Default)]
 pub struct KubeConfig {
@@ -117,13 +117,13 @@ pub fn active_path() -> PathBuf {
     crate::aliases::kube_dir().join("config")
 }
 
-pub fn inspect(path: &Path) -> Result<KubeConfig, Box<dyn std::error::Error>> {
+pub fn inspect(path: &Path) -> Result<KubeConfig> {
     let body = fs::read_to_string(path)
         .map_err(|err| format!("failed to read kubeconfig {}: {err}", path.display()))?;
     inspect_str(&body)
 }
 
-fn inspect_str(body: &str) -> Result<KubeConfig, Box<dyn std::error::Error>> {
+fn inspect_str(body: &str) -> Result<KubeConfig> {
     let value: Value = serde_yaml::from_str(body)?;
 
     let current_context = value
@@ -171,11 +171,7 @@ fn context_namespace(value: &Value, context: &str) -> Option<String> {
 ///
 /// Used for `--context`: the alias kubeconfig stays untouched, so two panes can
 /// stay on different clusters from the same alias.
-pub fn write_with_context(
-    source: &Path,
-    destination: &Path,
-    context: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub fn write_with_context(source: &Path, destination: &Path, context: &str) -> Result<()> {
     let body = fs::read_to_string(source)
         .map_err(|err| format!("failed to read kubeconfig {}: {err}", source.display()))?;
     let rendered = render_with_context(&body, source, context)?;
@@ -184,7 +180,7 @@ pub fn write_with_context(
 }
 
 /// Switch an existing kubeconfig to `context`.
-pub fn set_current_context(path: &Path, context: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn set_current_context(path: &Path, context: &str) -> Result<()> {
     let body = fs::read_to_string(path)
         .map_err(|err| format!("failed to read kubeconfig {}: {err}", path.display()))?;
     let rendered = render_with_context(&body, path, context)?;
@@ -193,7 +189,7 @@ pub fn set_current_context(path: &Path, context: &str) -> Result<(), Box<dyn std
 }
 
 /// Set the namespace on the current context.
-pub fn set_namespace(path: &Path, namespace: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn set_namespace(path: &Path, namespace: &str) -> Result<()> {
     let body = fs::read_to_string(path)
         .map_err(|err| format!("failed to read kubeconfig {}: {err}", path.display()))?;
     let mut value: Value = serde_yaml::from_str(&body)?;
@@ -231,11 +227,7 @@ pub fn set_namespace(path: &Path, namespace: &str) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-fn render_with_context(
-    body: &str,
-    source: &Path,
-    context: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
+fn render_with_context(body: &str, source: &Path, context: &str) -> Result<String> {
     let mut value: Value = serde_yaml::from_str(body)?;
 
     let contexts = value

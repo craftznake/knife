@@ -14,6 +14,7 @@ use crate::{
         CommandHandler, Output,
         alias::arg::{Add, AliasCommand, AliasSubCommand, Ls, Show},
     },
+    error::Result,
     kubeconfig,
 };
 
@@ -69,7 +70,7 @@ impl AliasView {
 }
 
 impl CommandHandler for AliasHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         let output = Output::new(false);
         match self.cmd.command {
             AliasSubCommand::Ls(Ls { json }) => {
@@ -105,12 +106,7 @@ impl CommandHandler for AliasHandler {
     }
 }
 
-fn add(
-    output: &Output,
-    name: &str,
-    profile: Option<&str>,
-    force: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn add(output: &Output, name: &str, profile: Option<&str>, force: bool) -> Result<()> {
     if !aliases::valid_name(name) {
         return Err(format!("invalid alias name '{name}'").into());
     }

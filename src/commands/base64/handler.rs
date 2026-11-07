@@ -1,8 +1,11 @@
 use base64::prelude::*;
 
-use crate::commands::{
-    CommandHandler, Output,
-    base64::arg::{Base64Command, Base64DecodeArgs, Base64EncodeArgs, Base64SubCommand},
+use crate::{
+    commands::{
+        CommandHandler, Output,
+        base64::arg::{Base64Command, Base64DecodeArgs, Base64EncodeArgs, Base64SubCommand},
+    },
+    error::{KnifeError, Result},
 };
 
 pub struct Base64Handler {
@@ -16,18 +19,14 @@ impl Base64Handler {
 }
 
 impl CommandHandler for Base64Handler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         match self.cmd.command {
-            Base64SubCommand::Encode(encode_args) => {
-                handle_encode(encode_args).map_err(|e| e.into())
-            }
-            Base64SubCommand::Decode(decode_args) => {
-                handle_decode(decode_args).map_err(|e| e.into())
-            }
+            Base64SubCommand::Encode(encode_args) => handle_encode(encode_args),
+            Base64SubCommand::Decode(decode_args) => handle_decode(decode_args),
         }
     }
 }
-fn handle_encode(args: Base64EncodeArgs) -> Result<Output, String> {
+fn handle_encode(args: Base64EncodeArgs) -> Result<Output> {
     let payload_len = args.payload.len();
     let encoded = BASE64_STANDARD.encode(args.payload);
     let output = Output::new(false);
@@ -35,7 +34,8 @@ fn handle_encode(args: Base64EncodeArgs) -> Result<Output, String> {
     output.stdout(&encoded);
     Ok(output)
 }
-fn handle_decode(args: Base64DecodeArgs) -> Result<Output, String> {
+
+fn handle_decode(args: Base64DecodeArgs) -> Result<Output> {
     let result = BASE64_STANDARD.decode(args.token);
     match result {
         Ok(decoded) => {
@@ -46,6 +46,6 @@ fn handle_decode(args: Base64DecodeArgs) -> Result<Output, String> {
             output.stdout(&str);
             Ok(output)
         }
-        Err(err) => Err(format!("Failed to decode base64: {}", err)),
+        Err(err) => Err(KnifeError::Base64(err)),
     }
 }

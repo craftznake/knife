@@ -8,7 +8,7 @@ use crate::commands::aws::{
 };
 
 impl AwsEksCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             EksSubCommand::Get(get) => get.execute(&client, opts).await,
@@ -17,11 +17,7 @@ impl AwsEksCommand {
 }
 
 impl EksGetCommand {
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
         match self.resource {
             EksGetResource::Clusters(args) => args.execute(client, opts).await,
         }
@@ -29,11 +25,7 @@ impl EksGetCommand {
 }
 
 impl ClustersArg {
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
         let mut names = Vec::new();
         let mut next_token = None;
 

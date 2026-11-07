@@ -5,6 +5,7 @@ use crate::commands::aws::{
     arg::GlobalOptions,
     ec2::arg::{AwsEC2Command, EC2SubCommand, SearchArg, TerminateArg},
 };
+use crate::error::Result;
 use aws_sdk_ec2::{Client, types::Instance};
 use dialoguer::Confirm;
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
 impl AwsEC2Command {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             EC2SubCommand::Describe(args) => describe_instance(&client, &args.id, opts).await,
@@ -29,11 +30,7 @@ impl SearchArg {
         Ok(self)
     }
 
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
         // Validate search parameters
         if let Err(e) = self.validate() {
             return Err(format!("Error: {}", e).into());
@@ -261,7 +258,7 @@ async fn describe_instance(
     client: &Client,
     id: &str,
     opts: GlobalOptions,
-) -> Result<Output, Box<dyn std::error::Error>> {
+) -> crate::error::Result<Output> {
     let instance = get_instance_by_id(client, id)
         .await?
         .ok_or_else(|| format!("Instance {id} not found"))?;
@@ -280,11 +277,7 @@ async fn describe_instance(
 }
 
 impl TerminateArg {
-    async fn execute(
-        self,
-        client: &Client,
-        opts: GlobalOptions,
-    ) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
         let output = Output::new(opts.verbose);
 
         // Fetch instance details
@@ -435,7 +428,7 @@ impl TerminateArg {
 async fn get_instance_by_id(
     client: &Client,
     instance_id: &str,
-) -> Result<Option<Instance>, Box<dyn std::error::Error>> {
+) -> crate::error::Result<Option<Instance>> {
     match client
         .describe_instances()
         .instance_ids(instance_id)
@@ -468,7 +461,7 @@ async fn poll_instance_state(
     target_state: &str,
     _output: &Output,
     verbose: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> crate::error::Result<()> {
     const MAX_ATTEMPTS: u32 = 60; // Maximum number of polling attempts (5 minutes at 5s intervals)
     const POLL_INTERVAL: Duration = Duration::from_secs(5);
     const RENDER_INTERVAL: Duration = Duration::from_millis(150);

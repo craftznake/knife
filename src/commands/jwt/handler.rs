@@ -4,9 +4,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
-use crate::commands::{
-    CommandHandler, JwtCommand, Output,
-    jwt::arg::{JwtDecodeArgs, JwtEncodeArgs, JwtSubCommand, SupportedAlgorithms},
+use crate::{
+    commands::{
+        CommandHandler, JwtCommand, Output,
+        jwt::arg::{JwtDecodeArgs, JwtEncodeArgs, JwtSubCommand, SupportedAlgorithms},
+    },
+    error::{KnifeError, Result},
 };
 
 pub struct JwtHandler {
@@ -20,9 +23,9 @@ impl JwtHandler {
 }
 
 impl CommandHandler for JwtHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         match self.cmd.command {
-            JwtSubCommand::Encode(cmd) => handle_encode(cmd).map_err(|e| e.into()),
+            JwtSubCommand::Encode(cmd) => handle_encode(cmd),
             JwtSubCommand::Decode(cmd) => handle_decode(cmd),
         }
     }
@@ -38,40 +41,34 @@ impl Claims {
     }
 }
 
-fn handle_decode(cmd: JwtDecodeArgs) -> Result<Output, Box<dyn std::error::Error>> {
-    if cmd.insecure {
-        // Unverified parsing - ignore signature validation
-        let mut validation = Validation::default();
-        validation.insecure_disable_signature_validation();
-        validation.validate_exp = false;
-        validation.validate_nbf = false;
-        validation.validate_aud = false;
-        // Clear required claims - don't require any claims to be present
-        validation.required_spec_claims = HashSet::new();
+fn handle_decode(cmd: JwtDecodeArgs) -> Result<Output> {
+    // Unverified parsing - ignore signature validation
+    let mut validation = Validation::default();
+    validation.insecure_disable_signature_validation();
+    validation.validate_exp = false;
+    validation.validate_nbf = false;
+    validation.validate_aud = false;
+    // Clear required claims - don't require any claims to be present
+    validation.required_spec_claims = HashSet::new();
 
-        // Use a dummy key since we're not validating signature
-        let key = DecodingKey::from_secret(&[]);
-        let output = Output::new(false);
+    // Use a dummy key since we're not validating signature
+    let key = DecodingKey::from_secret(&[]);
+    let output = Output::new(false);
 
-        match decode::<Claims>(&cmd.token, &key, &validation) {
-            Ok(token_data) => {
-                output.stderr("JWT decoded successfully");
-                let response = serde_json::json!({
-                    "Header": token_data.header,
-                    "Claims": token_data.claims.extra
-                });
-                output.stdout(&serde_json::to_string_pretty(&response).unwrap());
-                Ok(output)
-            }
-            Err(e) => {
-                output.stderr(&format!("Failed to decode JWT: {}", e));
-                Err(Box::new(e))
-            }
+    match decode::<Claims>(&cmd.token, &key, &validation) {
+        Ok(token_data) => {
+            output.stderr("JWT decoded successfully");
+            let response = serde_json::json!({
+                "Header": token_data.header,
+                "Claims": token_data.claims.extra
+            });
+            output.stdout(&serde_json::to_string_pretty(&response).unwrap());
+            Ok(output)
         }
-    } else {
-        // For verified decoding, we would need the secret/key, but the current args don't include it
-        // This is a limitation of the current argument structure
-        Err("Verified JWT decoding is not yet implemented. Use --insecure flag for token inspection.".to_string().into())
+        Err(e) => {
+            output.stderr(&format!("Failed to decode JWT: {}", e));
+            Err(KnifeError::Jwt(e))
+        }
     }
 }
 fn create_header(alg: Algorithm, kid: Option<&String>, no_typ: bool) -> Header {
@@ -85,7 +82,7 @@ fn create_header(alg: Algorithm, kid: Option<&String>, no_typ: bool) -> Header {
     header
 }
 
-fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
+fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output> {
     let alg = translate_algorithm(&cmd.algorithm);
     let header = create_header(alg, cmd.kid.as_ref(), cmd.no_typ);
 
@@ -101,7 +98,7 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
                 }
             }
             Ok(_) => return Err("JSON payload must be an object".into()),
-            Err(e) => return Err(format!("Invalid JSON: {}", e)),
+            Err(e) => return Err(KnifeError::Json(e)),
         }
     }
 
@@ -166,10 +163,10 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
             match EncodingKey::from_rsa_pem(cmd.secret.as_bytes()) {
                 Ok(key) => key,
                 Err(e) => {
-                    return Err(format!(
+                    return Err(KnifeError::InvalidInput(format!(
                         "Invalid RSA private key: {}. RSA algorithms require PEM-encoded private keys.",
                         e
-                    ));
+                    )));
                 }
             }
         }
@@ -178,10 +175,10 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
             match EncodingKey::from_ec_pem(cmd.secret.as_bytes()) {
                 Ok(key) => key,
                 Err(e) => {
-                    return Err(format!(
+                    return Err(KnifeError::InvalidInput(format!(
                         "Invalid ECDSA private key: {}. ECDSA algorithms require PEM-encoded private keys.",
                         e
-                    ));
+                    )));
                 }
             }
         }
@@ -198,7 +195,7 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output, String> {
             output.stdout(&serde_json::to_string_pretty(&response).unwrap());
             Ok(output)
         }
-        Err(e) => Err(format!("Failed to encode JWT: {}", e)),
+        Err(e) => Err(KnifeError::Jwt(e)),
     }
 }
 pub fn translate_algorithm(alg: &SupportedAlgorithms) -> Algorithm {

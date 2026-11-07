@@ -91,7 +91,7 @@ pub fn server_running() -> bool {
 
 /// Knife-managed hc terminals. Returns full records (including labels and pids)
 /// by asking `hc get` for each terminal listed by `hc ls`.
-pub fn list_knife() -> Result<Vec<Terminal>, Box<dyn std::error::Error>> {
+pub fn list_knife() -> crate::error::Result<Vec<Terminal>> {
     let output = Command::new("hc")
         .args(["ls", "--json", "--label"])
         .arg(format!("{MANAGED_LABEL}=1"))
@@ -106,7 +106,7 @@ pub fn list_knife() -> Result<Vec<Terminal>, Box<dyn std::error::Error>> {
         .collect())
 }
 
-pub fn get(target: &str) -> Result<Terminal, Box<dyn std::error::Error>> {
+pub fn get(target: &str) -> crate::error::Result<Terminal> {
     let output = Command::new("hc")
         .args(["get", "--json", target])
         .output()?;
@@ -115,7 +115,7 @@ pub fn get(target: &str) -> Result<Terminal, Box<dyn std::error::Error>> {
 }
 
 /// Start a detached hc terminal with the session env pinned.
-pub fn start(start: &Start<'_>) -> Result<Terminal, Box<dyn std::error::Error>> {
+pub fn start(start: &Start<'_>) -> crate::error::Result<Terminal> {
     let mut command = Command::new("hc");
     command.args([
         "run",
@@ -168,7 +168,7 @@ pub fn attach(target: &str) -> std::io::Error {
     Command::new("hc").arg("attach").arg(target).exec()
 }
 
-fn ensure_success(command: &str, output: &Output) -> Result<(), Box<dyn std::error::Error>> {
+fn ensure_success(command: &str, output: &Output) -> crate::error::Result<()> {
     if output.status.success() {
         return Ok(());
     }

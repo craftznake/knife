@@ -26,7 +26,7 @@ pub use session::handler::SessionHandler;
 
 #[allow(async_fn_in_trait)]
 pub trait CommandHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>>;
+    async fn execute(self) -> crate::error::Result<Output>;
 }
 
 // Re-export output types

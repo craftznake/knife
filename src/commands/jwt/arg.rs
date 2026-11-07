@@ -23,10 +23,6 @@ pub struct JwtDecodeArgs {
     #[clap(index = 1)]
     #[clap(value_parser = utils::token_or_stdin_parser, default_value = "-")]
     pub token: String,
-
-    /// Unverified parsed the token
-    #[arg(long)]
-    pub insecure: bool,
 }
 
 #[derive(Debug, Args)]

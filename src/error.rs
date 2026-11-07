@@ -68,6 +68,8 @@ pub enum KnifeError {
     Jwt(#[from] jsonwebtoken::errors::Error),
     #[error(transparent)]
     Utf8(#[from] std::string::FromUtf8Error),
+    #[error(transparent)]
+    Os(#[from] nix::errno::Errno),
 
     // ── migration escape hatch ─────────────────────────────────────
     /// Old `Err("...".into())` call sites. Shrink this over time.
@@ -106,7 +108,10 @@ impl std::fmt::Display for AwsErrorKind {
 }
 
 fn detail_suffix(detail: &Option<String>) -> String {
-  detail.as_deref().map(|d| format!("\n{d}")).unwrap_or_default()
+    detail
+        .as_deref()
+        .map(|d| format!("\n{d}"))
+        .unwrap_or_default()
 }
 
 fn hint_suffix(hint: &Option<&'static str>) -> String {

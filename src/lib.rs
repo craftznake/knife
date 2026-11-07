@@ -39,7 +39,7 @@ pub async fn run() -> std::process::ExitCode {
         Command::Echo(c) => EchoHandler::new(c).execute().await.map(drop),
         Command::Jwt(c) => JwtHandler::new(c).execute().await.map(drop),
         Command::Base64(c) => Base64Handler::new(c).execute().await.map(drop),
-        Command::Aws(c) => AwsHandler::new(c).execute().await.map(drop),
+        Command::Aws(c) => AwsHandler::new(*c).execute().await.map(drop),
         Command::Alias(c) => AliasHandler::new(c).execute().await.map(drop),
         Command::Kube(c) => KubeHandler::new(c).execute().await.map(drop),
         Command::Session(c) => SessionHandler::new(c).execute().await.map(drop),

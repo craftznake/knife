@@ -1,8 +1,11 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 
-use crate::commands::{
-    AwsCommand, CommandHandler, Output,
-    aws::arg::{AwsHandlerCommand, GlobalOptions},
+use crate::{
+    commands::{
+        AwsCommand, CommandHandler, Output,
+        aws::arg::{AwsHandlerCommand, GlobalOptions},
+    },
+    error::Result,
 };
 
 pub struct AwsHandler {
@@ -63,7 +66,7 @@ async fn account_id(config: &SdkConfig) -> Option<String> {
 }
 
 impl CommandHandler for AwsHandler {
-    async fn execute(self) -> Result<Output, Box<dyn std::error::Error>> {
+    async fn execute(self) -> Result<Output> {
         let mut command_args = self.cmd;
         let (_requested_profile, resource, identifier, is_read) = recent_target(&command_args);
         command_args.normalize_resource()?;
@@ -138,7 +141,7 @@ impl AwsHandler {
         region: Option<String>,
         profile: Option<String>,
         verbose: bool,
-    ) -> Result<SdkConfig, Box<dyn std::error::Error>> {
+    ) -> Result<SdkConfig> {
         // Start with AWS defaults (respects AWS_PROFILE, AWS_REGION, etc.)
         let mut config_loader = aws_config::defaults(BehaviorVersion::latest());
         // Profile selection priority:

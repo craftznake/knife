@@ -4,7 +4,6 @@ use aws_sdk_route53::{
 };
 use serde_json::{Value, json};
 
-use crate::commands::{Output, aws::error::aws_err};
 use crate::{
     commands::aws::{
         arg::GlobalOptions,
@@ -12,9 +11,13 @@ use crate::{
     },
     error::KnifeError,
 };
+use crate::{
+    commands::{Output, aws::error::aws_err},
+    error::Result,
+};
 
 impl AwsRoute53Command {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output, Box<dyn std::error::Error>> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             Route53SubCommand::Get { domain } => execute(domain, &client, opts).await,
@@ -22,11 +25,7 @@ impl AwsRoute53Command {
     }
 }
 
-async fn execute(
-    dns_name: String,
-    client: &Client,
-    opts: GlobalOptions,
-) -> Result<Output, Box<dyn std::error::Error>> {
+async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Result<Output> {
     // Basic domain validation
     if dns_name.is_empty() || !dns_name.contains('.') {
         return Err("Error: Invalid domain format. Please provide a valid domain name.".into());
@@ -53,10 +52,9 @@ async fn execute(
                 kind: "hosted zone",
                 name: dns_name.to_string(),
                 hint: None,
-            }
-            .into());
+            });
         }
-        Err(e) => return Err(aws_err("get route53 record")(e).into()),
+        Err(e) => return Err(aws_err("get route53 record")(e)),
     };
     let records: Vec<&ResourceRecordSet> = response
         .resource_record_sets()
