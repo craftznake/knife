@@ -44,8 +44,6 @@ pub enum Command {
 pub struct CompletionCommand {
     #[arg(value_enum)]
     shell: Option<Shell>,
-    #[arg(short)]
-    verbose: bool,
 }
 
 impl CompletionCommand {
@@ -53,10 +51,8 @@ impl CompletionCommand {
         let user_shell = if let Some(shell) = self.shell {
             shell
         } else {
-            if self.verbose {
-                // Auto-detect from SHELL environment variable
-                eprintln!("shell not inputed, try to get from env");
-            }
+            // Auto-detect from SHELL environment variable
+            tracing::debug!("shell not inputed, try to get from env");
             self.detect_shell()?
         };
 
@@ -66,9 +62,7 @@ impl CompletionCommand {
             Shell::Zsh => clap_complete::Shell::Zsh,
             Shell::Fish => clap_complete::Shell::Fish,
         };
-        if self.verbose {
-            eprintln!("try to generate completion scripts for {shell}");
-        }
+        tracing::debug!("try to generate completion scripts for {shell}");
 
         let exe = std::env::current_exe().expect("knife executable path");
         clap_complete::CompleteEnv::with_factory(KnifeArgs::command)
@@ -128,6 +122,7 @@ mod tests {
     #[test]
     fn completion_usage_has_current_command_name() {
         let mut command = KnifeArgs::command();
+        command.build(); // propagates global args (-v) into subcommands
         let completion = command.find_subcommand_mut("completion").unwrap();
         let rendered = completion.render_usage().to_string();
         let help = completion.render_long_help().to_string();

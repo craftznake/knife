@@ -1,58 +1,13 @@
-use clap::{Args, Subcommand};
+use crate::error::KnifeError;
+use clap::Args;
 
-/// Operate on EC2 instances.
-#[derive(Debug, Args)]
-pub struct AwsEC2Command {
-    /// EC2 operation to execute.
-    #[command(subcommand)]
-    pub command: EC2SubCommand,
-}
-
-/// EC2 instance operations.
-#[derive(Debug, Subcommand)]
-pub enum EC2SubCommand {
-    /// Describe EC2 instance details.
-    Describe(DescribeArg),
-    /// Search EC2 instances by name or IP.
-    Get(SearchArg),
-    /// Terminate an EC2 instance using the shutdown-then-terminate flow.
-    Terminate(TerminateArg),
-}
-
-/// Describe an EC2 instance.
-#[derive(Debug, Args)]
-pub struct DescribeArg {
-    /// EC2 instance ID.
-    #[arg(value_name = "ID")]
-    pub id: String,
-}
-
-/// Search for EC2 instances.
-#[derive(Clone, Debug, Args)]
+/// Validated EC2 search, built from [`Ec2Get`].
+#[derive(Clone, Debug)]
 pub struct SearchArg {
-    /// Enable fuzzy matching for instance names.
-    #[arg(long)]
-    pub fuzzy: bool,
-
-    /// Search by private IP address.
-    #[arg(long, value_parser = validate_ip_address)]
     pub private_ip: Option<String>,
-
-    /// Search by public IP address.
-    #[arg(long, value_parser = validate_ip_address)]
     pub public_ip: Option<String>,
-
-    /// Search by instance ID.
-    #[arg(long = "id")]
     pub instance_id: Option<String>,
-
-    /// Search by instance name (exact match).
-    #[arg(long, value_parser = validate_name)]
     pub name: Option<String>,
-
-    /// Filter by instance state (running, stopped, pending, etc.).
-    /// Can be specified multiple times for multiple states.
-    #[arg(long, value_parser = validate_state, num_args = 1..)]
     pub state: Vec<String>,
 }
 
@@ -76,7 +31,7 @@ pub(crate) fn validate_ip_address(s: &str) -> Result<String, String> {
     }
 }
 
-fn validate_name(s: &str) -> Result<String, String> {
+pub(crate) fn validate_name(s: &str) -> Result<String, String> {
     if s.is_empty() {
         Err("Instance name cannot be empty".to_string())
     } else if s.len() > 255 {
@@ -108,37 +63,11 @@ pub(crate) fn validate_state(s: &str) -> Result<String, String> {
     }
 }
 
-#[derive(Debug, Args)]
-pub struct TerminateArg {
-    /// Instance ID to terminate.
-    #[arg(long = "id", required = true)]
-    pub instance_id: String,
-
-    /// Skip the confirmation prompt.
-    #[arg(long)]
-    pub yes: bool,
-}
-
-impl SearchArg {
-    pub fn validate(&self) -> Result<(), String> {
-        // Check that at least one search parameter is provided
-        if self.name.is_none()
-            && self.private_ip.is_none()
-            && self.public_ip.is_none()
-            && self.state.is_empty()
-            && self.instance_id.is_none()
-        {
-            return Err("At least one search parameter must be provided".to_string());
-        }
-        Ok(())
-    }
-}
-
 /// Search EC2 instances by identifier or filters.
 #[derive(Debug, Args)]
 pub struct Ec2Get {
     /// Instance identifier; required unless a filter is supplied.
-    #[arg(value_name = "IDENTIFIER", required_unless_present_any = ["selector", "state", "private_ip", "public_ip"], add = crate::recents::completer("ec2"))]
+    #[arg(value_name = "IDENTIFIER", required_unless_present_any = ["selector", "state", "private_ip", "public_ip"], add = crate::recents::completer("ec2"), value_parser=validate_name)]
     pub identifier: Option<String>,
     /// Filter by comma-separated KEY=VALUE selectors.
     #[arg(long="selector", value_delimiter=',', value_parser=parse_selector, num_args=1..)]
@@ -181,5 +110,63 @@ fn parse_selector(value: &str) -> Result<String, String> {
         Err(format!("selector must be KEY=VALUE: {value}"))
     } else {
         Ok(value.to_owned())
+    }
+}
+
+impl TryFrom<Ec2Get> for SearchArg {
+    type Error = KnifeError;
+
+    fn try_from(args: Ec2Get) -> Result<Self, KnifeError> {
+        let invalid = |msg: String| KnifeError::InvalidInput(msg);
+        if !args.state.is_empty() && (args.private_ip.is_some() || args.public_ip.is_some()) {
+            return Err(invalid(
+                "--state cannot be combined with --private-ip or --public-ip".into(),
+            ));
+        }
+
+        let (mut name, mut instance_id) = (None, None);
+        for pair in args.selector.unwrap_or_default() {
+            let (key, value) = pair
+                .split_once('=')
+                .filter(|(_, value)| !value.is_empty())
+                .ok_or_else(|| invalid(format!("selector must be KEY=VALUE: {pair}")))?;
+            match key {
+                "name" => name = Some(validate_name(value).map_err(invalid)?),
+                "id" => instance_id = Some(value.to_owned()),
+                _ => {
+                    return Err(invalid(format!(
+                        "unsupported EC2 selector key: {key} (supported: name, id)"
+                    )));
+                }
+            }
+        }
+
+        // A bare identifier is an instance id when it looks like one, else a name.
+        if let Some(identifier) = args.identifier {
+            if identifier.starts_with("i-") {
+                instance_id = instance_id.or(Some(identifier));
+            } else {
+                name = name.or(Some(identifier));
+            }
+        }
+
+        let search = SearchArg {
+            private_ip: args.private_ip,
+            public_ip: args.public_ip,
+            instance_id,
+            name,
+            state: args.state,
+        };
+        if search.name.is_none()
+            && search.private_ip.is_none()
+            && search.public_ip.is_none()
+            && search.instance_id.is_none()
+            && search.state.is_empty()
+        {
+            return Err(invalid(
+                "At least one search parameter must be provided".into(),
+            ));
+        }
+        Ok(search)
     }
 }

@@ -1,9 +1,10 @@
 ---
 source: src/args.rs
+assertion_line: 153
 expression: out
 ---
 ===== knife
-Usage: knife <COMMAND>
+Usage: knife [OPTIONS] <COMMAND>
 
 Commands:
   echo        Echo command - starts echo services
@@ -17,6 +18,9 @@ Commands:
   help        Print this message or the help of the given subcommand(s)
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -42,13 +46,16 @@ Options:
   -d, --debug
           Enable debug mode - dumps full HTTP requests
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
 ===== knife jwt
 JWT command - works with JWT
 
-Usage: jwt <COMMAND>
+Usage: jwt [OPTIONS] <COMMAND>
 
 Commands:
   decode  Decode decodes a jwt token and get payload value
@@ -56,13 +63,16 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
 ===== knife jwt decode
 Decode decodes a jwt token and get payload value
 
-Usage: decode [TOKEN]
+Usage: decode [OPTIONS] [TOKEN]
 
 Arguments:
   [TOKEN]
@@ -71,6 +81,9 @@ Arguments:
           [default: -]
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -116,6 +129,9 @@ Options:
       --jti <JWT_ID>
           The JWT ID of the token
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -n, --nbf <NOT_BEFORE>
           The time the JWT should become valid Supports: Unix timestamps, RFC3339 (2025-09-28T18:27:21Z), ISO dates, duration (+1h, 30m)
 
@@ -145,7 +161,7 @@ Arguments:
 ===== knife base64
 Base64 command - works with base64
 
-Usage: base64 <COMMAND>
+Usage: base64 [OPTIONS] <COMMAND>
 
 Commands:
   decode  Decode decodes a base64 hash and the value
@@ -153,13 +169,16 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
 ===== knife base64 decode
 Decode decodes a base64 hash and the value
 
-Usage: decode [TOKEN]
+Usage: decode [OPTIONS] [TOKEN]
 
 Arguments:
   [TOKEN]
@@ -168,13 +187,16 @@ Arguments:
           [default: -]
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
 ===== knife base64 encode
 Encode encodes a value into the base64 hash
 
-Usage: encode [PAYLOAD]
+Usage: encode [OPTIONS] [PAYLOAD]
 
 Arguments:
   [PAYLOAD]
@@ -183,6 +205,9 @@ Arguments:
           [default: -]
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -228,11 +253,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -264,11 +286,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -307,11 +326,8 @@ Options:
       --public-ip <PUBLIC_IP>
           Filter by public IP address
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -344,11 +360,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -375,11 +388,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -412,11 +422,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -443,11 +450,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -474,11 +478,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -514,11 +515,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -545,11 +543,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -585,11 +580,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -619,11 +611,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -659,11 +648,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -699,14 +685,11 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
       --yes
           Skip the confirmation prompt
 
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -742,11 +725,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -776,11 +756,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -816,11 +793,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -856,11 +830,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -896,11 +867,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -927,11 +895,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -954,11 +919,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -999,11 +961,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1030,11 +989,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1061,11 +1017,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1110,17 +1063,14 @@ Options:
       --no-shell
           Print the pinned environment as JSON instead of spawning a shell
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
-
       --shell <PATH>
           Shell to spawn (defaults to $SHELL)
 
       --hc
           Run the pinned shell in a persistent hc terminal and attach to it
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1143,11 +1093,8 @@ Options:
   -r, --region <REGION>
           AWS region context for AWS service operations
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1174,11 +1121,8 @@ Options:
   -p, --profile <PROFILE>
           AWS profile used for authentication
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1201,11 +1145,8 @@ Options:
   -r, --region <REGION>
           AWS region context for AWS service operations
 
-  -v, --verbose
-          Enable verbose logging
-
-      --debug
-          Enable debug logging
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1231,7 +1172,7 @@ Arguments:
 ===== knife alias
 Alias command - inspect and register AWS/kubeconfig aliases
 
-Usage: alias <COMMAND>
+Usage: alias [OPTIONS] <COMMAND>
 
 Commands:
   ls    List registered aliases
@@ -1240,6 +1181,9 @@ Commands:
   help  Print this message or the help of the given subcommand(s)
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1251,6 +1195,9 @@ Usage: ls [OPTIONS]
 Options:
       --json
           Emit JSON instead of a table
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1267,6 +1214,9 @@ Arguments:
 Options:
       --json
           Emit JSON instead of a table
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1286,6 +1236,9 @@ Options:
 
       --force
           Run `aws configure sso` even when the alias file already exists
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1319,6 +1272,9 @@ Options:
       --kubeconfig <PATH>
           Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1347,6 +1303,9 @@ Options:
       --all
           Include contexts from other AWS accounts in this kubeconfig
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help (see a summary with '-h')
 
@@ -1361,6 +1320,9 @@ Options:
 
       --kubeconfig <PATH>
           Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1378,6 +1340,9 @@ Options:
       --kubeconfig <PATH>
           Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1394,6 +1359,9 @@ Options:
       --kubeconfig <PATH>
           Kubeconfig to operate on (defaults to $KUBECONFIG or the active alias)
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1409,7 +1377,7 @@ Arguments:
 ===== knife session
 Session command - inspect knife-pinned AWS sessions
 
-Usage: session <COMMAND>
+Usage: session [OPTIONS] <COMMAND>
 
 Commands:
   ls      List live knife-pinned AWS sessions
@@ -1417,6 +1385,9 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1429,19 +1400,25 @@ Options:
       --json
           Emit JSON instead of a table
 
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
 ===== knife session switch
 Attach to a live hc-backed session (fuzzy picker when omitted)
 
-Usage: switch [TARGET]
+Usage: switch [OPTIONS] [TARGET]
 
 Arguments:
   [TARGET]
           Session id, alias, profile, or hc address/name
 
 Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
   -h, --help
           Print help
 
@@ -1464,8 +1441,8 @@ Arguments:
           [possible values: bash, zsh, fish]
 
 Options:
-  -v
-          
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help

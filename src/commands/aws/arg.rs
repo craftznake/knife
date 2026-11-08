@@ -1,7 +1,6 @@
 use crate::commands::aws::{
     asg::arg::AwsAsgCommand,
     console::arg::AwsConsoleCommand,
-    ec2::arg::AwsEC2Command,
     eks::arg::AwsEksCommand,
     elb::arg::AwsElbCommand,
     login::arg::AwsLoginCommand,
@@ -33,18 +32,11 @@ pub struct AwsCommand {
     /// AWS profile used for authentication.
     #[arg(long, short = 'p', global = true)]
     pub profile: Option<String>,
-    /// Enable verbose logging.
-    #[arg(long, short = 'v', global = true)]
-    pub verbose: bool,
-    /// Enable debug logging.
-    #[arg(long, global = true)]
-    pub debug: bool,
     /// AWS operation to execute.
     #[command(subcommand)]
     pub command: AwsSubCommand,
-
-    #[arg(skip)]
-    pub handler_command: Option<(AwsHandlerCommand, OutputFormat)>,
+    // #[arg(skip)]
+    // pub handler_command: Option<(AwsHandlerCommand, OutputFormat)>,
 }
 
 /// AWS top-level operations.
@@ -102,7 +94,6 @@ pub enum AwsSubCommand {
 /// Internal AWS command dispatched to a service handler.
 #[derive(Debug)]
 pub enum AwsHandlerCommand {
-    Ec2(AwsEC2Command),
     Elb(AwsElbCommand),
     Route53(AwsRoute53Command),
     Asg(AwsAsgCommand),
@@ -114,31 +105,64 @@ pub enum AwsHandlerCommand {
     Console(AwsConsoleCommand),
 }
 
-impl From<AwsSubCommand> for AwsHandlerCommand {
-    fn from(value: AwsSubCommand) -> Self {
-        match value {
-            AwsSubCommand::Get(_)
-            | AwsSubCommand::Describe(_)
-            | AwsSubCommand::Delete(_)
-            | AwsSubCommand::Scale(_)
-            | AwsSubCommand::Attach(_)
-            | AwsSubCommand::Detach(_) => {
-                unreachable!("resource commands are converted before dispatch")
-            }
-            AwsSubCommand::Eks(v) => Self::Eks(v),
-            AwsSubCommand::Whoami(v) => Self::Whoami(v),
-            AwsSubCommand::Ssm(v) => Self::Ssm(v),
-            AwsSubCommand::Login(v) => Self::Login(v),
-            AwsSubCommand::Logout(v) => Self::Logout(v),
-            AwsSubCommand::Console(v) => Self::Console(v),
-        }
-    }
-}
+// impl From<AwsSubCommand> for AwsHandlerCommand {
+//     fn from(value: AwsSubCommand) -> Self {
+//         match value {
+//             AwsSubCommand::Get(_)
+//             | AwsSubCommand::Describe(_)
+//             | AwsSubCommand::Delete(_)
+//             | AwsSubCommand::Scale(_)
+//             | AwsSubCommand::Attach(_)
+//             | AwsSubCommand::Detach(_) => {
+//                 unreachable!("resource commands are converted before dispatch")
+//             }
+//             AwsSubCommand::Eks(v) => Self::Eks(v),
+//             AwsSubCommand::Whoami(v) => Self::Whoami(v),
+//             AwsSubCommand::Ssm(v) => Self::Ssm(v),
+//             AwsSubCommand::Login(v) => Self::Login(v),
+//             AwsSubCommand::Logout(v) => Self::Logout(v),
+//             AwsSubCommand::Console(v) => Self::Console(v),
+//         }
+//     }
+// }
+// impl TryFrom<AwsSubCommand> for AwsHandlerCommand {
+//     type Error = KnifeError;
+//     fn try_from(sub: AwsSubCommand) -> Result<Self> {
+//         Ok(match sub {
+//             AwsSubCommand::Get(g) => match g.resource {
+//                 GetKind::Ec2(a)         => Self::Ec2(AwsEC2Command { command: EC2SubCommand::Get(SearchArg::try_from(a)?) }),
+//                 GetKind::Elb(a)         => Self::Elb(AwsElbCommand { command: ElbSubCommand::Get(a.into()) }),
+//                 GetKind::ElbListener(a) => Self::Elb(AwsElbCommand { command: ElbSubCommand::GetListeners(a.into()) }),
+//                 GetKind::ElbRule(a)     => Self::Elb(AwsElbCommand { command: ElbSubCommand::GetRules(a.into()) }),
+//                 GetKind::Asg(a)         => Self::Asg(AwsAsgCommand { name: a.name, command: AsgSubCommand::Get }),
+//                 GetKind::Route53(a)     => Self::Route53(AwsRoute53Command { command: Route53SubCommand::Get { domain: a.domain } }),
+//             },
+//             AwsSubCommand::Describe(d) => match d.resource { DescribeKind::Ec2(a) =>  },
+//             AwsSubCommand::Delete(d)   => match d.resource { DeleteKind::Ec2(a) => /* … */ },
+//             AwsSubCommand::Scale(s)    => match s.resource { ScaleKind::Asg(a) => /* … */ },
+//             AwsSubCommand::Attach(x)   => match x.resource { AttachKind::Asg(a) => /* … */ },
+//             AwsSubCommand::Detach(x)   => match x.resource { DetachKind::Asg(a) => /* … */ },
+//             AwsSubCommand::Eks(v)     => Self::Eks(v),
+//             AwsSubCommand::Whoami(v)  => Self::Whoami(v),
+//             AwsSubCommand::Ssm(v)     => Self::Ssm(v),
+//             AwsSubCommand::Logout(v)  => Self::Logout(v),
+//             AwsSubCommand::Console(v) => Self::Console(v),
+//             AwsSubCommand::Login(v)   => Self::Login(v),
+//         })
+//     }
+// }
+
 #[derive(Debug)]
 pub struct GlobalOptions {
     pub sdk_config: SdkConfig,
-    pub verbose: bool,
     pub output_format: OutputFormat,
+}
+
+impl GlobalOptions {
+    /// `-o wide`: long resource view instead of the short one.
+    pub fn wide(&self) -> bool {
+        self.output_format == OutputFormat::Wide
+    }
 }
 /// Output encoding used for AWS resource responses.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]

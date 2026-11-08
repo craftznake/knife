@@ -2,9 +2,9 @@ use crate::commands::aws::error::aws_err;
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    ec2::arg::{AwsEC2Command, EC2SubCommand, SearchArg, TerminateArg},
+    ec2::arg::{Ec2Delete, Ec2Describe, Ec2Get, SearchArg},
 };
-use crate::error::Result;
+use crate::error::{KnifeError, Result};
 use aws_sdk_ec2::{Client, types::Instance};
 use dialoguer::Confirm;
 use serde_json::{Value, json};
@@ -12,74 +12,52 @@ use std::collections::HashMap;
 use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
-impl AwsEC2Command {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
-        let client = Client::new(&opts.sdk_config);
-        match self.command {
-            EC2SubCommand::Describe(args) => describe_instance(&client, &args.id, opts).await,
-            EC2SubCommand::Get(args) => args.execute(&client, opts).await,
-            EC2SubCommand::Terminate(args) => args.execute(&client, opts).await,
-        }
-    }
-}
+pub async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    let search = SearchArg::try_from(arg)?;
+    tracing::debug!("Searching for EC2 instances...");
 
-impl SearchArg {
-    pub(crate) fn normalize(self) -> Result<SearchArg, String> {
-        self.validate()?;
-        Ok(self)
-    }
+    // Get instances with filters applied
+    let response = client
+        .describe_instances()
+        .set_filters(search.build_filters())
+        .send()
+        .await
+        .map_err(aws_err("search EC2 instances"))?;
 
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
-        // Validate search parameters
-        if let Err(e) = self.validate() {
-            return Err(format!("Error: {}", e).into());
-        }
-        tracing::debug!("Searching for EC2 instances...");
+    let mut instances = Vec::new();
 
-        // Get instances with filters applied
-        let response = client
-            .describe_instances()
-            .set_filters(self.build_filters())
-            .send()
-            .await
-            .map_err(aws_err("search EC2 instances"))?;
-
-        let mut instances = Vec::new();
-
-        for reservation in response.reservations() {
-            for instance in reservation.instances() {
-                // Check if instance matches our criteria
-                if self.matches_instance(instance) {
-                    if opts.verbose {
-                        instances.push(instance.long());
-                    } else {
-                        instances.push(instance.short());
-                    }
+    for reservation in response.reservations() {
+        for instance in reservation.instances() {
+            // Check if instance matches our criteria
+            if matches_instance(&search, instance) {
+                if opts.wide() {
+                    instances.push(instance.long());
+                } else {
+                    instances.push(instance.short());
                 }
             }
         }
-
-        println!(
-            "{}",
-            crate::commands::aws::resource::output::render(
-                &serde_json::to_value(&instances)?,
-                opts.output_format,
-                crate::commands::aws::resource::output::ResourceKind::Ec2,
-            )?
-        );
-        Ok(())
     }
 
+    println!(
+        "{}",
+        crate::commands::aws::resource::output::render(
+            &serde_json::to_value(&instances)?,
+            opts.output_format,
+            crate::commands::aws::resource::output::ResourceKind::Ec2,
+        )?
+    );
+    Ok(())
+}
+
+impl SearchArg {
     fn build_filters(&self) -> Option<Vec<aws_sdk_ec2::types::Filter>> {
         use aws_sdk_ec2::types::Filter;
         let mut filters = Vec::new();
 
-        // Filter by exact name match (only when not using fuzzy matching)
-        // Note: AWS filters don't support fuzzy matching, so when --fuzzy is used,
-        // we skip the name filter and do fuzzy matching client-side
-        if let Some(name) = &self.name
-            && !self.fuzzy
-        {
+        // Filter by exact name match
+        if let Some(name) = &self.name {
             filters.push(Filter::builder().name("tag:Name").values(name).build());
         }
 
@@ -134,21 +112,14 @@ impl SearchArg {
         }
         Some(filters)
     }
+}
 
-    fn matches_instance(&self, instance: &Instance) -> bool {
-        // Check fuzzy name matches
-        if let Some(name) = &self.name {
-            if let Some(instance_name) = instance.get_name() {
-                if self.fuzzy {
-                    return instance_name.to_lowercase().contains(&name.to_lowercase());
-                }
-                return instance_name == name;
-            }
-            return false;
-        }
-
-        // For exact matches and IP matches, AWS filters have already done the work
-        true
+fn matches_instance(arg: &SearchArg, instance: &Instance) -> bool {
+    // The name filter is exact and AWS already applied it; this guards against
+    // instances without a Name tag. IP/state/id filters are also done by AWS.
+    match &arg.name {
+        Some(name) => instance.get_name() == Some(name.as_str()),
+        None => true,
     }
 }
 
@@ -252,15 +223,17 @@ impl InstanceExt for Instance {
     }
 }
 
-async fn describe_instance(
-    client: &Client,
-    id: &str,
-    opts: GlobalOptions,
-) -> crate::error::Result<()> {
-    let instance = get_instance_by_id(client, id)
-        .await?
-        .ok_or_else(|| format!("Instance {id} not found"))?;
-    let value = if opts.verbose {
+pub async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    let instance =
+        get_instance_by_id(&client, &arg.id)
+            .await?
+            .ok_or_else(|| KnifeError::NotFound {
+                kind: "ec2",
+                name: arg.id.clone(),
+                hint: None,
+            })?;
+    let value = if opts.wide() {
         instance.long()
     } else {
         instance.short()
@@ -276,160 +249,145 @@ async fn describe_instance(
     Ok(())
 }
 
-impl TerminateArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
-        // Fetch instance details
-        eprintln!("Fetching instance details for {}...", self.instance_id);
-        let instance = match get_instance_by_id(client, &self.instance_id).await {
-            Ok(Some(inst)) => inst,
-            Ok(None) => {
-                return Err(format!("Instance {} not found", self.instance_id).into());
-            }
-            Err(e) => {
-                return Err(format!("Error fetching instance: {}", e).into());
-            }
-        };
+pub async fn terminate(arg: Ec2Delete, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    // Fetch instance details
+    eprintln!("Fetching instance details for {}...", arg.id);
+    let instance =
+        get_instance_by_id(&client, &arg.id)
+            .await?
+            .ok_or_else(|| KnifeError::NotFound {
+                kind: "ec2",
+                name: arg.id.clone(),
+                hint: None,
+            })?;
 
-        // Show instance details
-        eprintln!("\n=== Instance Details ===");
-        if opts.verbose {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&instance.long()).unwrap()
-            );
-        } else {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&instance.short()).unwrap()
-            );
+    // Show instance details
+    eprintln!("\n=== Instance Details ===");
+    if opts.wide() {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&instance.long()).unwrap()
+        );
+    } else {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&instance.short()).unwrap()
+        );
+    }
+
+    // Check if instance is already terminated or terminating
+    let current_state = instance
+        .state()
+        .and_then(|s| s.name())
+        .map(|n| n.as_str())
+        .unwrap_or("unknown");
+
+    if current_state == "terminated" {
+        return Err(KnifeError::InvalidInput(format!(
+            "Instance {} is already terminated",
+            arg.id
+        )));
+    }
+
+    if current_state == "shutting-down" {
+        return Err(KnifeError::InvalidInput(format!(
+            "Instance {} is already shutting down",
+            arg.id
+        )));
+    }
+
+    // Note: Termination protection check will be caught during actual termination
+    // if enabled, AWS will return an error that we'll handle gracefully
+
+    // Check if instance is in an Auto Scaling Group
+    let tags = instance.get_tags();
+    let is_in_asg = tags.contains_key("aws:autoscaling:groupName");
+    if is_in_asg {
+        eprintln!("\n⚠️  WARNING: This instance is part of an Auto Scaling Group.");
+        eprintln!("   Consider using ASG detach/terminate operations instead.");
+    }
+
+    // Confirmation prompt (unless --yes flag is used)
+    if !arg.yes {
+        let prompt = format!(
+            "\n\tWARNING: You are about to terminate instance {}. This action cannot be undone!\n   Continue?",
+            arg.id
+        );
+        if !Confirm::new()
+            .with_prompt(prompt)
+            .interact()
+            .unwrap_or(false)
+        {
+            eprintln!("Termination cancelled.");
+            return Ok(());
         }
+    }
 
-        // Check if instance is already terminated or terminating
-        let current_state = instance
-            .state()
-            .and_then(|s| s.name())
-            .map(|n| n.as_str())
-            .unwrap_or("unknown");
-
-        if current_state == "terminated" {
-            return Err(format!("Instance {} is already terminated", self.instance_id).into());
-        }
-
-        if current_state == "shutting-down" {
-            return Err(format!("Instance {} is already shutting down", self.instance_id).into());
-        }
-
-        // Note: Termination protection check will be caught during actual termination
-        // if enabled, AWS will return an error that we'll handle gracefully
-
-        // Check if instance is in an Auto Scaling Group
-        let tags = instance.get_tags();
-        let is_in_asg = tags.contains_key("aws:autoscaling:groupName");
-        if is_in_asg {
-            eprintln!("\n⚠️  WARNING: This instance is part of an Auto Scaling Group.");
-            eprintln!("   Consider using ASG detach/terminate operations instead.");
-        }
-
-        // Confirmation prompt (unless --yes flag is used)
-        if !self.yes {
-            let prompt = format!(
-                "\n\tWARNING: You are about to terminate instance {}. This action cannot be undone!\n   Continue?",
-                self.instance_id
-            );
-            if !Confirm::new()
-                .with_prompt(prompt)
-                .interact()
-                .unwrap_or(false)
-            {
-                eprintln!("Termination cancelled.");
-                return Ok(());
-            }
-        }
-
-        // Step 1: Stop the instance (if not already stopped)
-        if current_state != "stopped" && current_state != "stopping" {
-            eprintln!("\n[Step 1/2] Stopping instance {}...", self.instance_id);
-
-            client
-                .stop_instances()
-                .instance_ids(&self.instance_id)
-                .send()
-                .await
-                .map_err(aws_err("stop EC2 instance"))?;
-            eprintln!("✓ Stop request sent successfully");
-
-            // Poll until stopped
-            eprintln!("Waiting for instance to stop...");
-
-            if let Err(e) = poll_instance_state(client, &self.instance_id, "stopped").await {
-                return Err(format!("Failed to stop instance: {}", e).into());
-            };
-
-            eprintln!("✓ Instance stopped successfully");
-        } else if current_state == "stopping" {
-            eprintln!("\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",);
-
-            if let Err(e) = poll_instance_state(client, &self.instance_id, "stopped").await {
-                return Err(format!("Failed to stop instance: {}", e).into());
-            };
-            eprintln!(" Instance stopped successfully");
-        } else {
-            eprintln!("\n[Step 1/2] Instance is already stopped, skipping stop step");
-        }
-
-        // Step 2: Terminate the instance
-        eprintln!("\n[Step 2/2] Terminating instance {}...", self.instance_id);
+    // Step 1: Stop the instance (if not already stopped)
+    if current_state != "stopped" && current_state != "stopping" {
+        eprintln!("\n[Step 1/2] Stopping instance {}...", arg.id);
 
         client
-            .terminate_instances()
-            .instance_ids(&self.instance_id)
+            .stop_instances()
+            .instance_ids(&arg.id)
             .send()
             .await
-            .map_err(aws_err("terminate EC2 instance"))?;
-        eprintln!("✓ Termination request sent successfully");
+            .map_err(aws_err("stop EC2 instance"))?;
+        eprintln!("✓ Stop request sent successfully");
 
-        // Poll until terminated
-        eprintln!("Waiting for instance to terminate...");
-        if let Err(e) = poll_instance_state(client, &self.instance_id, "terminated").await {
-            return Err(format!("Failed to verify termination: {}", e).into());
-        };
+        // Poll until stopped
+        eprintln!("Waiting for instance to stop...");
 
-        eprintln!(
-            "\nDONE: Instance {} has been successfully terminated.",
-            self.instance_id
-        );
+        poll_instance_state(&client, &arg.id, "stopped").await?;
 
-        Ok(())
+        eprintln!("✓ Instance stopped successfully");
+    } else if current_state == "stopping" {
+        eprintln!("\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",);
+
+        poll_instance_state(&client, &arg.id, "stopped").await?;
+        eprintln!(" Instance stopped successfully");
+    } else {
+        eprintln!("\n[Step 1/2] Instance is already stopped, skipping stop step");
     }
+
+    // Step 2: Terminate the instance
+    eprintln!("\n[Step 2/2] Terminating instance {}...", arg.id);
+
+    client
+        .terminate_instances()
+        .instance_ids(&arg.id)
+        .send()
+        .await
+        .map_err(aws_err("terminate EC2 instance"))?;
+    eprintln!("✓ Termination request sent successfully");
+
+    // Poll until terminated
+    eprintln!("Waiting for instance to terminate...");
+    poll_instance_state(&client, &arg.id, "terminated").await?;
+
+    eprintln!(
+        "\nDONE: Instance {} has been successfully terminated.",
+        arg.id
+    );
+
+    Ok(())
 }
 
 // Helper function to get an instance by ID
-async fn get_instance_by_id(
-    client: &Client,
-    instance_id: &str,
-) -> crate::error::Result<Option<Instance>> {
-    match client
+async fn get_instance_by_id(client: &Client, instance_id: &str) -> Result<Option<Instance>> {
+    let response = client
         .describe_instances()
         .instance_ids(instance_id)
         .send()
         .await
-    {
-        Ok(response) => {
-            for reservation in response.reservations() {
-                for instance in reservation.instances() {
-                    if instance
-                        .instance_id()
-                        .map(|id| id == instance_id)
-                        .unwrap_or(false)
-                    {
-                        return Ok(Some(instance.clone()));
-                    }
-                }
-            }
-            Ok(None)
-        }
-        Err(err) => Err(format!("Failed to describe instance: {}", err).into()),
-    }
+        .map_err(aws_err("describe instance"))?;
+    Ok(response
+        .reservations()
+        .iter()
+        .flat_map(|reservation| reservation.instances())
+        .find(|instance| instance.instance_id() == Some(instance_id))
+        .cloned())
 }
 
 // Helper function to poll instance state with progress updates
@@ -462,7 +420,7 @@ async fn poll_instance_state(
     let mut current_state: Option<String> = None;
     let mut is_complete = false;
     let mut final_render_done = false;
-    let mut error: Option<String> = None;
+    let mut error: Option<KnifeError> = None;
 
     // Main polling and rendering loop
     loop {
@@ -471,15 +429,15 @@ async fn poll_instance_state(
                 attempt += 1;
 
                 if attempt > MAX_ATTEMPTS {
-                    error = Some(format!(
+                    error = Some(KnifeError::Message ( format!(
                         "Timeout: Instance did not reach '{}' state within {} attempts",
                         target_state, MAX_ATTEMPTS
-                    ));
+                    ) ));
                     is_complete = true;
                     // Will break in render branch after showing final state
                 } else {
                     // Check instance state - await and immediately extract to owned values
-                    let (action, state_update) = {
+                    let result = {
                         let instance_result = get_instance_by_id(&client, &instance_id).await;
                         match instance_result {
                             Ok(Some(instance)) => {
@@ -490,37 +448,22 @@ async fn poll_instance_state(
                                     .unwrap_or("unknown")
                                     .to_string();
                                 drop(instance);
-                                (None, Some(state_str))
+                                Ok(Some(state_str))
                             }
                             Ok(None) => {
                                 if target_state == "terminated" {
-                                    (Some("complete"), None)
+                                    Ok(None)
                                 } else {
-                                    (Some("error_not_found"), None)
+                                    Err(KnifeError::NotFound { kind: "ec2", name: instance_id.clone(), hint: None  })
                                 }
                             }
-                            Err(_e) => {
-                                (None, None) // Continue polling
+                            Err(e) => {
+                                Err(e)
                             }
                         }
                     };
-
-                    // Handle actions
-                    if let Some(action) = action {
-                        match action {
-                            "complete" => {
-                                is_complete = true;
-                            }
-                            "error_not_found" => {
-                                error = Some("Instance not found".to_string());
-                                is_complete = true;
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    // Update state if we got one
-                    if let Some(state_str) = state_update {
+                    match result {
+                        Ok(Some(state_str)) => {
                         current_state = Some(state_str.clone());
 
                         if state_str == target_state {
@@ -529,10 +472,20 @@ async fn poll_instance_state(
 
                         // Check for error states
                         if target_state == "stopped" && state_str == "terminated" {
-                            error = Some("Instance was terminated before it could be stopped".to_string());
+                            error = Some(KnifeError::Message("Instance was terminated before it could be stopped".to_string()));
                             is_complete = true;
                         }
+                        }
+                        Ok(None)=> {
+                            is_complete = true;
+                        },
+                        Err(e)=> {
+                            is_complete = true;
+                            error = Some(e);
+                        }
+
                     }
+
                 }
             }
 
@@ -592,12 +545,12 @@ async fn poll_instance_state(
         // Break out of loop when complete and final render has been shown
         if is_complete && final_render_done {
             break;
-        }
+        };
     }
 
     // Check if there was an error
     if let Some(err) = error {
-        return Err(err.into());
+        return Err(err);
     }
 
     Ok(())

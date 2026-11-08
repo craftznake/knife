@@ -29,7 +29,7 @@ impl AwsAsgCommand {
         opts: &GlobalOptions,
         name: &str,
     ) -> crate::error::Result<()> {
-        match get_asg_details(client, name, opts.verbose).await {
+        match get_asg_details(client, name, opts.wide()).await {
             Ok(asg) => {
                 println!(
                     "{}",
@@ -49,7 +49,7 @@ impl AwsAsgCommand {
 #[allow(dead_code)]
 pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
-    match get_asg_details(&client, &name, opts.verbose).await {
+    match get_asg_details(&client, &name, opts.wide()).await {
         Ok(asg) => {
             println!(
                 "{}",
@@ -66,11 +66,7 @@ pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<
 }
 
 // Reusable function to get ASG details
-async fn get_asg_details(
-    client: &Client,
-    asg_name: &str,
-    verbose: bool,
-) -> Result<Value, KnifeError> {
+async fn get_asg_details(client: &Client, asg_name: &str, wide: bool) -> Result<Value, KnifeError> {
     if asg_name.is_empty() {
         return Err(KnifeError::InvalidInput("Invalid ASG name.".to_string()));
     }
@@ -83,7 +79,7 @@ async fn get_asg_details(
         .await
         .map_err(aws_err("get ASG details"))?;
     if let Some(asg) = response.auto_scaling_groups().first() {
-        let asg_value = if verbose { asg.long() } else { asg.short() };
+        let asg_value = if wide { asg.long() } else { asg.short() };
         Ok(asg_value)
     } else {
         Err(KnifeError::NotFound {
@@ -326,7 +322,7 @@ impl ScaleArg {
 
         // Show ASG state before scaling
         eprintln!("ASG State BEFORE Scaling:");
-        match get_asg_details(client, &name, opts.verbose).await {
+        match get_asg_details(client, &name, opts.wide()).await {
             Ok(asg) => {
                 println!("{}", serde_json::to_string_pretty(&asg).unwrap());
             }
@@ -374,7 +370,7 @@ impl ScaleArg {
 
         // Show ASG state after scaling
         eprintln!("ASG State AFTER Scaling:");
-        match get_asg_details(client, &name, opts.verbose).await {
+        match get_asg_details(client, &name, opts.wide()).await {
             Ok(asg) => {
                 println!("{}", serde_json::to_string_pretty(&asg).unwrap());
             }

@@ -40,7 +40,7 @@ impl GetArg {
 
         let lb_data: Vec<Value> = matched_lbs
             .iter()
-            .map(|lb| if opts.verbose { lb.long() } else { lb.short() })
+            .map(|lb| if opts.wide() { lb.long() } else { lb.short() })
             .collect();
 
         println!(
@@ -221,7 +221,7 @@ impl GetRulesArg {
             tracing::debug!("Warning: No valid rule ARNs found");
 
             Some(HashMap::new())
-        } else if opts.verbose || self.tag.is_some() {
+        } else if opts.wide() || self.tag.is_some() {
             match fetch_rule_tags(client, &rule_arns).await {
                 Ok(tags) => Some(tags),
                 Err(err) => {
@@ -237,8 +237,7 @@ impl GetRulesArg {
             // Parse tag filters into key-value pairs
             let required_tags = parse_tag_filters(tag_filters);
 
-                eprintln!("Filtering rules with tags: {:?}", required_tags);
-            }
+            tracing::debug!("Filtering rules with tags: {:?}", required_tags);
 
             // Filter rules that have ALL required tags
             // rule_tags must be Some here because we fetch it when tag filter is specified
@@ -272,7 +271,7 @@ impl GetRulesArg {
         tracing::debug!("Found {} matching rule(s)", final_rules.len());
 
         // Format output with tags
-        let rule_data: Vec<Value> = if opts.verbose {
+        let rule_data: Vec<Value> = if opts.wide() {
             final_rules
                 .iter()
                 .map(|rule| {
@@ -524,7 +523,7 @@ impl GetListenersArg {
             Some(listeners) => {
                 let listener_data: Vec<Value> = listeners
                     .iter()
-                    .map(|l| if opts.verbose { l.long() } else { l.short() })
+                    .map(|l| if opts.wide() { l.long() } else { l.short() })
                     .collect();
 
                 println!(

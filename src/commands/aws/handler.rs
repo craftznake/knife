@@ -3,73 +3,63 @@ use aws_config::{BehaviorVersion, Region, SdkConfig};
 use crate::{
     commands::{
         AwsCommand,
-        aws::arg::{AwsHandlerCommand, GlobalOptions},
+        aws::{
+            arg::{AwsSubCommand, GlobalOptions},
+            ec2,
+            resource::arg::{GetKind, GetResource},
+        },
     },
     error::Result,
 };
 
 pub async fn run(cmd: AwsCommand) -> Result<()> {
-    let mut command_args = cmd;
+    let command_args = cmd;
     let (_requested_profile, resource, identifier, is_read) = recent_target(&command_args);
-    command_args.normalize_resource()?;
-    let handler_command = command_args.handler_command;
     let AwsCommand {
-        command,
-        region,
-        profile,
-        verbose,
-        debug,
-        output_format,
-        ..
+        region, profile, ..
     } = command_args;
 
     // Some commands don't need to load AWS config, just execute them directly
-    let output_format = handler_command
-        .as_ref()
-        .map_or(output_format, |(_, format)| *format);
+    let output_format = command_args.output_format;
 
-    let command = handler_command
-        .map(|(command, _)| command)
-        .unwrap_or_else(|| command.into());
-
-    if let AwsHandlerCommand::Login(login_cmd) = command {
-        // SSO login doesn't require credentials; it may also `exec` a
-        // pinned shell, in which case this never returns.
-        return login_cmd.execute().await;
-    }
-
-    let selected_profile = profile.clone();
-    let sdk_config = load_sdk_config(region, selected_profile.clone()).await?;
-    let opts = GlobalOptions {
-        sdk_config: sdk_config.clone(),
-        output_format,
-    };
-
-    // Note: SSO command is handled above before credential loading
+    let command = command_args.command;
     match command {
-        AwsHandlerCommand::Elb(elb_cmd) => elb_cmd.execute(opts).await?,
-        AwsHandlerCommand::Whoami(whoami_cmd) => whoami_cmd.execute(opts).await?,
-        AwsHandlerCommand::Route53(route53_cmd) => route53_cmd.execute(opts).await?,
-        AwsHandlerCommand::Ec2(ec2_cmd) => ec2_cmd.execute(opts).await?,
-        AwsHandlerCommand::Asg(asg_cmd) => asg_cmd.execute(opts).await?,
-        AwsHandlerCommand::Eks(eks_cmd) => eks_cmd.execute(opts).await?,
-        AwsHandlerCommand::Ssm(ssm_cmd) => ssm_cmd.execute(opts).await?,
-        AwsHandlerCommand::Console(console_cmd) => console_cmd.execute().await?,
-        AwsHandlerCommand::Logout(logout_cmd) => logout_cmd.execute(opts).await?,
-        AwsHandlerCommand::Login(_) => {
-            unreachable!("SSO command should have been handled earlier")
+        AwsSubCommand::Login(login_cmd) => {
+            // SSO login doesn't require credentials; it may also `exec` a
+            // pinned shell, in which case this never returns.
+            login_cmd.execute().await
         }
-    };
-    if let (Some(resource), Some(identifier)) = (resource, identifier) {
-        let active_profile = _requested_profile
-            .or_else(|| profile.clone())
-            .or_else(|| std::env::var("AWS_PROFILE").ok())
-            .unwrap_or_else(|| "default".to_string());
-        if is_read && let Some(account_id) = account_id(&sdk_config).await {
-            crate::recents::record(&active_profile, &account_id, resource, &identifier);
+        cmd => {
+            let sdk_config = load_sdk_config(&region, &profile).await?;
+            let opts = GlobalOptions {
+                sdk_config: sdk_config.clone(),
+                output_format,
+            };
+
+            // Note: SSO command is handled above before credential loading
+            match cmd {
+                AwsSubCommand::Get(g) => get(g, &opts).await?,
+                _ => todo!("not implemented yet"),
+            };
+            if let (Some(resource), Some(identifier)) = (resource, identifier) {
+                let active_profile = _requested_profile
+                    .or_else(|| profile.clone())
+                    .or_else(|| std::env::var("AWS_PROFILE").ok())
+                    .unwrap_or_else(|| "default".to_string());
+                if is_read && let Some(account_id) = account_id(&sdk_config).await {
+                    crate::recents::record(&active_profile, &account_id, resource, &identifier);
+                }
+            }
+            Ok(())
         }
     }
-    Ok(())
+}
+
+async fn get(arg: GetResource, opts: &GlobalOptions) -> Result<()> {
+    match arg.resource {
+        GetKind::Ec2(a) => ec2::get(a, opts).await,
+        _ => todo!("not implemented yet"),
+    }
 }
 
 fn recent_target(
@@ -125,7 +115,7 @@ async fn account_id(config: &SdkConfig) -> Option<String> {
         .and_then(|identity| identity.account().map(str::to_owned))
 }
 
-async fn load_sdk_config(region: Option<String>, profile: Option<String>) -> Result<SdkConfig> {
+async fn load_sdk_config(region: &Option<String>, profile: &Option<String>) -> Result<SdkConfig> {
     // Start with AWS defaults (respects AWS_PROFILE, AWS_REGION, etc.)
     let mut config_loader = aws_config::defaults(BehaviorVersion::latest());
     // Profile selection priority:
@@ -154,7 +144,7 @@ async fn load_sdk_config(region: Option<String>, profile: Option<String>) -> Res
     // 3. Profile's configured region (AWS SDK handles this)
     let selected_region = if let Some(region_str) = region {
         tracing::debug!("Using region from --region flag: {}", region_str);
-        Some(region_str)
+        Some(region_str.to_string())
     } else if let Ok(env_region) = std::env::var("AWS_REGION") {
         tracing::debug!("Using region from AWS_REGION env: {}", env_region);
         Some(env_region)

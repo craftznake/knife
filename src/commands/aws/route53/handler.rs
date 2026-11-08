@@ -63,11 +63,11 @@ async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Resu
 
     let record_values: Vec<Value> = records
         .iter()
-        .map(|r| if opts.verbose { r.long() } else { r.short() })
+        .map(|r| if opts.wide() { r.long() } else { r.short() })
         .collect();
 
     let result = json!({
-        "hosted_zone": if opts.verbose {hosted_zone.long()}else{hosted_zone.short()},
+        "hosted_zone": if opts.wide() {hosted_zone.long()}else{hosted_zone.short()},
         "records": record_values,
     });
 
