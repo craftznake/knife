@@ -26,7 +26,9 @@ pub async fn run() -> std::process::ExitCode {
     clap_complete::CompleteEnv::with_factory(KnifeArgs::command)
         .bin("knife")
         .complete();
+
     let args = KnifeArgs::parse();
+    init_tracing(args.verbose);
 
     let result = match args.command {
         Command::Completion(c) => c.execute(),
@@ -55,4 +57,20 @@ pub async fn run() -> std::process::ExitCode {
             std::process::ExitCode::from(e.exit_code())
         }
     }
+}
+
+fn init_tracing(verbose: u8) {
+    use tracing_subscriber::{EnvFilter, fmt};
+    let default = match verbose {
+        0 => "warn",
+        1 => "knife=debug",
+        _ => "knife=trace",
+    };
+    let filter = EnvFilter::try_from_env("KNIFE_LOG").unwrap_or_else(|_| EnvFilter::new(default));
+    fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr) // keep stdout clean for piping
+        .with_target(false)
+        .without_time()
+        .init();
 }

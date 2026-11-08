@@ -236,15 +236,11 @@ pub fn sso_token_valid(sso: &SsoProfile) -> bool {
 }
 
 /// Get the configured region for a specific profile from a config file.
-pub fn profile_region_from(path: &Path, profile_name: &str, verbose: bool) -> Option<String> {
-    if verbose {
-        eprintln!("\nGetting profile region")
-    }
+pub fn profile_region_from(path: &Path, profile_name: &str) -> Option<String> {
+    tracing::debug!("\nGetting profile region");
 
     if !path.exists() {
-        if verbose {
-            eprintln!("AWS config file not found: {}", path.display());
-        }
+        tracing::debug!("AWS config file not found: {}", path.display());
         return None;
     }
 
@@ -258,35 +254,28 @@ pub fn profile_region_from(path: &Path, profile_name: &str, verbose: bool) -> Op
     };
 
     let section = config.get(&section_name)?;
-    if verbose {
-        eprintln!("Profile section found for {}", section_name);
-    }
+    tracing::debug!("Profile section found for {}", section_name);
 
     // First, try to get region directly from profile
     if let Some(Some(region)) = section.get("region") {
-        if verbose {
-            eprintln!("Found region directly from profile: {}", region);
-        }
+        tracing::debug!("Found region directly from profile: {}", region);
+
         return Some(region.to_string());
     }
-    if verbose {
-        eprintln!("Profile has no region, try to search from session config");
-    }
+
+    tracing::debug!("Profile has no region, try to search from session config");
 
     // If no region, try to get it from sso-session
     if let Some(Some(sso_session_name)) = section.get("sso_session") {
-        if verbose {
-            eprintln!("Found sso_session: {}", sso_session_name);
-        }
+        tracing::debug!("Found sso_session: {}", sso_session_name);
+
         let sso_section_name = format!("sso-session {}", sso_session_name);
         if let Some(sso_section) = config.get(&sso_section_name) {
-            if verbose {
-                eprintln!("Found session config");
-            }
+            tracing::debug!("Found session config");
+
             if let Some(Some(sso_region)) = sso_section.get("sso_region") {
-                if verbose {
-                    eprintln!("Found region from sso-session: {}", sso_region);
-                }
+                tracing::debug!("Found region from sso-session: {}", sso_region);
+
                 return Some(sso_region.to_string());
             }
         }

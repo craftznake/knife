@@ -26,9 +26,8 @@ impl AwsElbCommand {
 
 impl GetArg {
     async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
-        if opts.verbose {
-            eprintln!("Searching for ELB...");
-        }
+        tracing::debug!("Searching for ELB...");
+
         let matched_lbs = if !self.fuzzy {
             // For exact search, use the original name (case-sensitive)
             exact_search(client, self.name).await?
@@ -37,9 +36,7 @@ impl GetArg {
             fuzzy_search(client, self.name.to_lowercase(), self.num).await?
         };
 
-        if opts.verbose {
-            eprintln!("Found {} matching load balancer(s)", matched_lbs.len());
-        }
+        tracing::debug!("Found {} matching load balancer(s)", matched_lbs.len());
 
         let lb_data: Vec<Value> = matched_lbs
             .iter()
@@ -208,9 +205,7 @@ impl GetRulesArg {
             .to_vec();
 
         if rules.is_empty() {
-            if opts.verbose {
-                eprintln!("No rules found for listener: {}", self.listener_arn);
-            }
+            tracing::debug!("No rules found for listener: {}", self.listener_arn);
             println!("[]");
             return Ok(());
         }
@@ -221,11 +216,10 @@ impl GetRulesArg {
             .filter_map(|rule| rule.rule_arn().map(|s| s.to_string()))
             .collect();
 
-        // Fetch tags for all rules only if we are running with verbose or we have the tag_filters
+        // Fetch tags for all rules only if we are showing wide output (-o wide) or we have the tag_filters
         let rule_tags = if rule_arns.is_empty() {
-            if opts.verbose {
-                eprintln!("Warning: No valid rule ARNs found");
-            }
+            tracing::debug!("Warning: No valid rule ARNs found");
+
             Some(HashMap::new())
         } else if opts.verbose || self.tag.is_some() {
             match fetch_rule_tags(client, &rule_arns).await {
@@ -243,7 +237,6 @@ impl GetRulesArg {
             // Parse tag filters into key-value pairs
             let required_tags = parse_tag_filters(tag_filters);
 
-            if opts.verbose {
                 eprintln!("Filtering rules with tags: {:?}", required_tags);
             }
 
@@ -276,9 +269,7 @@ impl GetRulesArg {
             None => filtered_rules,
         };
 
-        if opts.verbose {
-            eprintln!("Found {} matching rule(s)", final_rules.len());
-        }
+        tracing::debug!("Found {} matching rule(s)", final_rules.len());
 
         // Format output with tags
         let rule_data: Vec<Value> = if opts.verbose {

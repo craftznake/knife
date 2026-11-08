@@ -34,10 +34,7 @@ impl SearchArg {
         if let Err(e) = self.validate() {
             return Err(format!("Error: {}", e).into());
         }
-
-        if opts.verbose {
-            eprintln!("Searching for EC2 instances...");
-        }
+        tracing::debug!("Searching for EC2 instances...");
 
         // Get instances with filters applied
         let response = client
@@ -364,9 +361,7 @@ impl TerminateArg {
             // Poll until stopped
             eprintln!("Waiting for instance to stop...");
 
-            if let Err(e) =
-                poll_instance_state(client, &self.instance_id, "stopped", opts.verbose).await
-            {
+            if let Err(e) = poll_instance_state(client, &self.instance_id, "stopped").await {
                 return Err(format!("Failed to stop instance: {}", e).into());
             };
 
@@ -374,9 +369,7 @@ impl TerminateArg {
         } else if current_state == "stopping" {
             eprintln!("\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",);
 
-            if let Err(e) =
-                poll_instance_state(client, &self.instance_id, "stopped", opts.verbose).await
-            {
+            if let Err(e) = poll_instance_state(client, &self.instance_id, "stopped").await {
                 return Err(format!("Failed to stop instance: {}", e).into());
             };
             eprintln!(" Instance stopped successfully");
@@ -397,9 +390,7 @@ impl TerminateArg {
 
         // Poll until terminated
         eprintln!("Waiting for instance to terminate...");
-        if let Err(e) =
-            poll_instance_state(client, &self.instance_id, "terminated", opts.verbose).await
-        {
+        if let Err(e) = poll_instance_state(client, &self.instance_id, "terminated").await {
             return Err(format!("Failed to verify termination: {}", e).into());
         };
 
@@ -447,7 +438,6 @@ async fn poll_instance_state(
     client: &Client,
     instance_id: &str,
     target_state: &str,
-    verbose: bool,
 ) -> crate::error::Result<()> {
     const MAX_ATTEMPTS: u32 = 60; // Maximum number of polling attempts (5 minutes at 5s intervals)
     const POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -577,9 +567,9 @@ async fn poll_instance_state(
                     frame += 1;
                     let elapsed = start_time.elapsed().as_secs();
 
-                    if verbose {
+                    if tracing::enabled!(tracing::Level::DEBUG) {
                         let current = current_state.as_deref().unwrap_or("checking");
-                        eprint!(
+                        eprintln!(
                             "\r  {} Waiting for '{}' state (current: '{}') - {}s elapsed  ",
                             get_progress_char(frame),
                             target_state,
@@ -587,7 +577,7 @@ async fn poll_instance_state(
                             elapsed
                         );
                     } else {
-                        eprint!(
+                        eprintln!(
                             "\r  {} Waiting for '{}' state ({}s elapsed)  ",
                             get_progress_char(frame),
                             target_state,

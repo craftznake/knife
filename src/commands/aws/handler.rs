@@ -35,13 +35,12 @@ pub async fn run(cmd: AwsCommand) -> Result<()> {
     if let AwsHandlerCommand::Login(login_cmd) = command {
         // SSO login doesn't require credentials; it may also `exec` a
         // pinned shell, in which case this never returns.
-        return login_cmd.execute(verbose).await;
+        return login_cmd.execute().await;
     }
 
     let selected_profile = profile.clone();
-    let sdk_config = load_sdk_config(region, selected_profile.clone(), verbose).await?;
+    let sdk_config = load_sdk_config(region, selected_profile.clone()).await?;
     let opts = GlobalOptions {
-        verbose: verbose || debug,
         sdk_config: sdk_config.clone(),
         output_format,
     };
@@ -55,7 +54,7 @@ pub async fn run(cmd: AwsCommand) -> Result<()> {
         AwsHandlerCommand::Asg(asg_cmd) => asg_cmd.execute(opts).await?,
         AwsHandlerCommand::Eks(eks_cmd) => eks_cmd.execute(opts).await?,
         AwsHandlerCommand::Ssm(ssm_cmd) => ssm_cmd.execute(opts).await?,
-        AwsHandlerCommand::Console(console_cmd) => console_cmd.execute(opts).await?,
+        AwsHandlerCommand::Console(console_cmd) => console_cmd.execute().await?,
         AwsHandlerCommand::Logout(logout_cmd) => logout_cmd.execute(opts).await?,
         AwsHandlerCommand::Login(_) => {
             unreachable!("SSO command should have been handled earlier")
@@ -126,11 +125,7 @@ async fn account_id(config: &SdkConfig) -> Option<String> {
         .and_then(|identity| identity.account().map(str::to_owned))
 }
 
-async fn load_sdk_config(
-    region: Option<String>,
-    profile: Option<String>,
-    verbose: bool,
-) -> Result<SdkConfig> {
+async fn load_sdk_config(region: Option<String>, profile: Option<String>) -> Result<SdkConfig> {
     // Start with AWS defaults (respects AWS_PROFILE, AWS_REGION, etc.)
     let mut config_loader = aws_config::defaults(BehaviorVersion::latest());
     // Profile selection priority:
@@ -138,19 +133,14 @@ async fn load_sdk_config(
     // 2. AWS_PROFILE environment variable (set by `knife aws login`)
     // 3. AWS SDK default profile
     let selected_profile = if let Some(profile_name) = &profile {
-        if verbose {
-            eprintln!("Using profile from --profile flag: {}", profile_name);
-        }
+        tracing::debug!("Using profile from --profile flag: {}", profile_name);
         Some(profile_name.clone())
     } else if let Ok(env_profile) = std::env::var("AWS_PROFILE") {
-        if verbose {
-            eprintln!("Using profile from AWS_PROFILE env: {}", env_profile);
-        }
+        tracing::debug!("Using profile from AWS_PROFILE env: {}", env_profile);
+
         Some(env_profile)
     } else {
-        if verbose {
-            eprintln!("No profile specified, using default AWS profile");
-        }
+        tracing::debug!("No profile specified, using default AWS profile");
         None
     };
 
@@ -163,19 +153,13 @@ async fn load_sdk_config(
     // 2. AWS_REGION environment variable (set by `knife aws login`)
     // 3. Profile's configured region (AWS SDK handles this)
     let selected_region = if let Some(region_str) = region {
-        if verbose {
-            eprintln!("Using region from --region flag: {}", region_str);
-        }
+        tracing::debug!("Using region from --region flag: {}", region_str);
         Some(region_str)
     } else if let Ok(env_region) = std::env::var("AWS_REGION") {
-        if verbose {
-            eprintln!("Using region from AWS_REGION env: {}", env_region);
-        }
+        tracing::debug!("Using region from AWS_REGION env: {}", env_region);
         Some(env_region)
     } else {
-        if verbose {
-            eprintln!("Using region from profile config");
-        }
+        tracing::debug!("Using region from profile config");
         None
     };
 

@@ -29,7 +29,7 @@ async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Resu
     }
 
     // Find the appropriate hosted zone by trying different domain levels
-    let hosted_zone = find_hosted_zone_for_domain(client, &dns_name, &opts).await?;
+    let hosted_zone = find_hosted_zone_for_domain(client, &dns_name).await?;
 
     // Get resource records for the domain
     let response = match client
@@ -85,7 +85,6 @@ async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Resu
 async fn find_hosted_zone_for_domain(
     client: &Client,
     domain: &str,
-    opts: &GlobalOptions,
 ) -> Result<HostedZone, KnifeError> {
     // Try to find hosted zone by checking domain and its parent domains
     let domain_parts: Vec<&str> = domain.split('.').collect();
@@ -93,10 +92,7 @@ async fn find_hosted_zone_for_domain(
     for i in (0..domain_parts.len() - 1).rev() {
         let candidate_domain = domain_parts[i..].join(".");
         let candidate_domain_with_dot = format!("{}.", candidate_domain);
-
-        if opts.verbose {
-            eprintln!("Trying to find hosted zone for: {}", candidate_domain);
-        }
+        tracing::debug!("Trying to find hosted zone for: {}", candidate_domain);
 
         match client
             .list_hosted_zones_by_name()
@@ -109,17 +105,14 @@ async fn find_hosted_zone_for_domain(
                 let zones = response.hosted_zones();
                 for zone in zones {
                     if candidate_domain_with_dot == zone.name() {
-                        if opts.verbose {
-                            eprintln!("Found hosted zone: {} ({})", zone.name(), zone.id());
-                        }
+                        tracing::debug!("Found hosted zone: {} ({})", zone.name(), zone.id());
+
                         return Ok(zone.clone());
                     }
                 }
             }
             Err(err) => {
-                if opts.verbose {
-                    eprintln!("Failed to check domain '{}': {}", candidate_domain, err);
-                }
+                tracing::debug!("Failed to check domain '{}': {}", candidate_domain, err);
             }
         }
     }

@@ -14,6 +14,10 @@ use clap_complete::generate;
 pub struct KnifeArgs {
     #[command(subcommand)]
     pub command: Command,
+
+    /// Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
+    pub verbose: u8,
 }
 
 #[derive(Debug, Subcommand)]

@@ -18,7 +18,7 @@ use crate::{
 };
 
 impl AwsLoginCommand {
-    pub async fn execute(self, verbose: bool) -> Result<()> {
+    pub async fn execute(self) -> Result<()> {
         migrate_legacy_state();
 
         if self.hc && !hc::available() {
@@ -86,7 +86,7 @@ impl AwsLoginCommand {
         let region = sso_profile
             .as_ref()
             .and_then(|sso| sso.region.clone())
-            .or_else(|| aws_profiles::profile_region_from(&config_path, &profile, verbose))
+            .or_else(|| aws_profiles::profile_region_from(&config_path, &profile))
             .or_else(|| std::env::var("AWS_REGION").ok());
 
         let kube = resolve_kube(&alias, context_arg.as_deref())?;
