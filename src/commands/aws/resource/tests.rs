@@ -118,6 +118,14 @@ fn legacy_resource_paths_are_rejected() {
 }
 
 #[test]
+fn default_output_is_a_table_like_kubectl() {
+    assert_eq!(
+        output_format(&["knife", "aws", "ec2", "get", "i-1"]),
+        OutputFormat::Table
+    );
+}
+
+#[test]
 fn context_flags_and_output_formats_parse() {
     for argv in [
         vec![

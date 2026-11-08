@@ -243,12 +243,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -278,12 +278,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -311,12 +311,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --selector <SELECTOR>...
           Filter by comma-separated KEY=VALUE selectors
@@ -356,12 +356,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -389,12 +389,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --yes
           Skip the confirmation prompt
@@ -436,12 +436,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -472,12 +472,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --exact
           Match the name exactly
@@ -508,12 +508,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -544,12 +544,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --limit <LIMIT>
           Maximum number of results
@@ -592,12 +592,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -625,12 +625,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -661,12 +661,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --max <MAX_SIZE>
           Maximum group size
@@ -706,12 +706,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -742,12 +742,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --replace
           Replace each detached instance to maintain group capacity
@@ -790,12 +790,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -823,12 +823,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -865,12 +865,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -894,12 +894,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -936,12 +936,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -969,12 +969,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -1007,12 +1007,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -1036,12 +1036,12 @@ Options:
           Output format for AWS resource operations
 
           Possible values:
-          - json:  Every field, as JSON
-          - yaml:  Every field, as YAML
           - table: A table with the default columns
           - wide:  A table with extra columns
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
           
-          [default: json]
+          [default: table]
 
       --profile <PROFILE>
           Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)

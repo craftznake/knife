@@ -14,7 +14,7 @@ pub struct AwsCommand {
         short = 'o',
         value_enum,
         global = true,
-        default_value = "json"
+        default_value = "table"
     )]
     pub output_format: OutputFormat,
     /// AWS region context for AWS service operations.
@@ -70,13 +70,13 @@ impl GlobalOptions {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "lowercase")]
 pub enum OutputFormat {
-    /// Every field, as JSON
-    #[default]
-    Json,
-    /// Every field, as YAML
-    Yaml,
     /// A table with the default columns
+    #[default]
     Table,
     /// A table with extra columns
     Wide,
+    /// Every field, as JSON
+    Json,
+    /// Every field, as YAML
+    Yaml,
 }

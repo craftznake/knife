@@ -152,8 +152,8 @@ hc-backed sessions.
 ### Listing EKS clusters
 
 ```bash
-knife aws eks get clusters              # JSON array of cluster names
-knife aws eks get clusters -o table     # one name per line
+knife aws eks clusters                   # one name per line
+knife aws eks clusters -o json           # JSON array of cluster names
 ```
 
 The command uses the active profile and region (`--profile` / `--region` also
