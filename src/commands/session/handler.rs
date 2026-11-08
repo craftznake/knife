@@ -5,7 +5,6 @@ use std::{collections::HashSet, io::IsTerminal};
 
 use crate::{
     commands::{
-        Output,
         session::arg::{Ls, SessionCommand, SessionSubCommand, Switch},
         utils::setup_ctrlc,
     },
@@ -16,15 +15,14 @@ use crate::{
     sessions::{self, Session},
 };
 
-pub fn run(cmd: SessionCommand) -> Result<Output> {
-    let output = Output::new(false);
+pub fn run(cmd: SessionCommand) -> Result<()> {
     let sessions = collect_sessions();
     match cmd.command {
         SessionSubCommand::Ls(Ls { json }) => {
             if json {
-                output.stdout(&serde_json::to_string_pretty(&sessions)?);
+                println!("{}", serde_json::to_string_pretty(&sessions)?);
             } else {
-                output.stdout(&render(&sessions));
+                println!("{}", render(&sessions));
             }
         }
         SessionSubCommand::Switch(Switch { target }) => {
@@ -34,7 +32,7 @@ pub fn run(cmd: SessionCommand) -> Result<Output> {
             if !std::io::stdin().is_terminal() {
                 return Err("`knife session switch` requires a TTY".into());
             }
-            setup_ctrlc(&output);
+            setup_ctrlc();
 
             let candidates: Vec<&Session> = sessions
                 .iter()
@@ -59,7 +57,7 @@ pub fn run(cmd: SessionCommand) -> Result<Output> {
             return Err(format!("failed to attach to hc terminal '{address}': {err}").into());
         }
     }
-    Ok(output)
+    Ok(())
 }
 
 /// Local session records plus hc terminals that carry knife labels but whose

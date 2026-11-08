@@ -6,13 +6,13 @@ use std::collections::HashSet;
 
 use crate::{
     commands::{
-        JwtCommand, Output,
+        JwtCommand,
         jwt::arg::{JwtDecodeArgs, JwtEncodeArgs, JwtSubCommand, SupportedAlgorithms},
     },
     error::{KnifeError, Result},
 };
 
-pub fn run(cmd: JwtCommand) -> Result<Output> {
+pub fn run(cmd: JwtCommand) -> Result<()> {
     match cmd.command {
         JwtSubCommand::Encode(c) => handle_encode(c),
         JwtSubCommand::Decode(c) => handle_decode(c),
@@ -30,7 +30,7 @@ impl Claims {
     }
 }
 
-fn handle_decode(cmd: JwtDecodeArgs) -> Result<Output> {
+fn handle_decode(cmd: JwtDecodeArgs) -> Result<()> {
     // Unverified parsing - ignore signature validation
     let mut validation = Validation::default();
     validation.insecure_disable_signature_validation();
@@ -42,20 +42,19 @@ fn handle_decode(cmd: JwtDecodeArgs) -> Result<Output> {
 
     // Use a dummy key since we're not validating signature
     let key = DecodingKey::from_secret(&[]);
-    let output = Output::new(false);
 
     match decode::<Claims>(&cmd.token, &key, &validation) {
         Ok(token_data) => {
-            output.stderr("JWT decoded successfully");
+            eprintln!("JWT decoded successfully");
             let response = serde_json::json!({
                 "Header": token_data.header,
                 "Claims": token_data.claims.extra
             });
-            output.stdout(&serde_json::to_string_pretty(&response).unwrap());
-            Ok(output)
+            println!("{}", serde_json::to_string_pretty(&response).unwrap());
+            Ok(())
         }
         Err(e) => {
-            output.stderr(&format!("Failed to decode JWT: {}", e));
+            eprintln!("Failed to decode JWT: {}", e);
             Err(KnifeError::Jwt(e))
         }
     }
@@ -71,7 +70,7 @@ fn create_header(alg: Algorithm, kid: Option<&String>, no_typ: bool) -> Header {
     header
 }
 
-fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output> {
+fn handle_encode(cmd: JwtEncodeArgs) -> Result<()> {
     let alg = translate_algorithm(&cmd.algorithm);
     let header = create_header(alg, cmd.kid.as_ref(), cmd.no_typ);
 
@@ -176,13 +175,12 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<Output> {
     // Encode JWT
     match encode(&header, &claims_map, &encoding_key) {
         Ok(token) => {
-            let output = Output::new(false);
-            output.stderr("JWT encoded successfully");
+            eprintln!("JWT encoded successfully");
             let response = serde_json::json!({
                 "token": token
             });
-            output.stdout(&serde_json::to_string_pretty(&response).unwrap());
-            Ok(output)
+            println!("{}", serde_json::to_string_pretty(&response).unwrap());
+            Ok(())
         }
         Err(e) => Err(KnifeError::Jwt(e)),
     }

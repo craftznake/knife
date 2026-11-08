@@ -1,4 +1,3 @@
-use crate::commands::Output;
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
@@ -14,7 +13,7 @@ use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
 impl AwsEC2Command {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             EC2SubCommand::Describe(args) => describe_instance(&client, &args.id, opts).await,
@@ -30,15 +29,14 @@ impl SearchArg {
         Ok(self)
     }
 
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
         // Validate search parameters
         if let Err(e) = self.validate() {
             return Err(format!("Error: {}", e).into());
         }
 
-        let output = Output::new(opts.verbose);
         if opts.verbose {
-            output.stderr("Searching for EC2 instances...");
+            eprintln!("Searching for EC2 instances...");
         }
 
         // Get instances with filters applied
@@ -64,12 +62,15 @@ impl SearchArg {
             }
         }
 
-        output.stdout(&crate::commands::aws::resource::output::render(
-            &serde_json::to_value(&instances)?,
-            opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Ec2,
-        )?);
-        Ok(output)
+        println!(
+            "{}",
+            crate::commands::aws::resource::output::render(
+                &serde_json::to_value(&instances)?,
+                opts.output_format,
+                crate::commands::aws::resource::output::ResourceKind::Ec2,
+            )?
+        );
+        Ok(())
     }
 
     fn build_filters(&self) -> Option<Vec<aws_sdk_ec2::types::Filter>> {
@@ -258,7 +259,7 @@ async fn describe_instance(
     client: &Client,
     id: &str,
     opts: GlobalOptions,
-) -> crate::error::Result<Output> {
+) -> crate::error::Result<()> {
     let instance = get_instance_by_id(client, id)
         .await?
         .ok_or_else(|| format!("Instance {id} not found"))?;
@@ -267,24 +268,21 @@ async fn describe_instance(
     } else {
         instance.short()
     };
-    let output = Output::new(opts.verbose);
-    output.stdout(&crate::commands::aws::resource::output::render(
-        &value,
-        opts.output_format,
-        crate::commands::aws::resource::output::ResourceKind::Ec2,
-    )?);
-    Ok(output)
+    println!(
+        "{}",
+        crate::commands::aws::resource::output::render(
+            &value,
+            opts.output_format,
+            crate::commands::aws::resource::output::ResourceKind::Ec2,
+        )?
+    );
+    Ok(())
 }
 
 impl TerminateArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
-        let output = Output::new(opts.verbose);
-
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
         // Fetch instance details
-        output.stderr(&format!(
-            "Fetching instance details for {}...",
-            self.instance_id
-        ));
+        eprintln!("Fetching instance details for {}...", self.instance_id);
         let instance = match get_instance_by_id(client, &self.instance_id).await {
             Ok(Some(inst)) => inst,
             Ok(None) => {
@@ -296,11 +294,17 @@ impl TerminateArg {
         };
 
         // Show instance details
-        output.stderr("\n=== Instance Details ===");
+        eprintln!("\n=== Instance Details ===");
         if opts.verbose {
-            output.stdout(&serde_json::to_string_pretty(&instance.long()).unwrap());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&instance.long()).unwrap()
+            );
         } else {
-            output.stdout(&serde_json::to_string_pretty(&instance.short()).unwrap());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&instance.short()).unwrap()
+            );
         }
 
         // Check if instance is already terminated or terminating
@@ -325,8 +329,8 @@ impl TerminateArg {
         let tags = instance.get_tags();
         let is_in_asg = tags.contains_key("aws:autoscaling:groupName");
         if is_in_asg {
-            output.stderr("\n⚠️  WARNING: This instance is part of an Auto Scaling Group.");
-            output.stderr("   Consider using ASG detach/terminate operations instead.");
+            eprintln!("\n⚠️  WARNING: This instance is part of an Auto Scaling Group.");
+            eprintln!("   Consider using ASG detach/terminate operations instead.");
         }
 
         // Confirmation prompt (unless --yes flag is used)
@@ -340,17 +344,14 @@ impl TerminateArg {
                 .interact()
                 .unwrap_or(false)
             {
-                output.stderr("Termination cancelled.");
-                return Ok(output);
+                eprintln!("Termination cancelled.");
+                return Ok(());
             }
         }
 
         // Step 1: Stop the instance (if not already stopped)
         if current_state != "stopped" && current_state != "stopping" {
-            output.stderr(&format!(
-                "\n[Step 1/2] Stopping instance {}...",
-                self.instance_id
-            ));
+            eprintln!("\n[Step 1/2] Stopping instance {}...", self.instance_id);
 
             client
                 .stop_instances()
@@ -358,40 +359,33 @@ impl TerminateArg {
                 .send()
                 .await
                 .map_err(aws_err("stop EC2 instance"))?;
-            output.stderr("✓ Stop request sent successfully");
+            eprintln!("✓ Stop request sent successfully");
 
             // Poll until stopped
-            output.stderr("Waiting for instance to stop...");
+            eprintln!("Waiting for instance to stop...");
 
             if let Err(e) =
-                poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
-                    .await
+                poll_instance_state(client, &self.instance_id, "stopped", opts.verbose).await
             {
                 return Err(format!("Failed to stop instance: {}", e).into());
             };
 
-            output.stderr("✓ Instance stopped successfully");
+            eprintln!("✓ Instance stopped successfully");
         } else if current_state == "stopping" {
-            output.stderr(
-                "\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",
-            );
+            eprintln!("\n[Step 1/2] Instance is already stopping, waiting for stop to complete...",);
 
             if let Err(e) =
-                poll_instance_state(client, &self.instance_id, "stopped", &output, opts.verbose)
-                    .await
+                poll_instance_state(client, &self.instance_id, "stopped", opts.verbose).await
             {
                 return Err(format!("Failed to stop instance: {}", e).into());
             };
-            output.stderr(" Instance stopped successfully");
+            eprintln!(" Instance stopped successfully");
         } else {
-            output.stderr("\n[Step 1/2] Instance is already stopped, skipping stop step");
+            eprintln!("\n[Step 1/2] Instance is already stopped, skipping stop step");
         }
 
         // Step 2: Terminate the instance
-        output.stderr(&format!(
-            "\n[Step 2/2] Terminating instance {}...",
-            self.instance_id
-        ));
+        eprintln!("\n[Step 2/2] Terminating instance {}...", self.instance_id);
 
         client
             .terminate_instances()
@@ -399,28 +393,22 @@ impl TerminateArg {
             .send()
             .await
             .map_err(aws_err("terminate EC2 instance"))?;
-        output.stderr("✓ Termination request sent successfully");
+        eprintln!("✓ Termination request sent successfully");
 
         // Poll until terminated
-        output.stderr("Waiting for instance to terminate...");
-        if let Err(e) = poll_instance_state(
-            client,
-            &self.instance_id,
-            "terminated",
-            &output,
-            opts.verbose,
-        )
-        .await
+        eprintln!("Waiting for instance to terminate...");
+        if let Err(e) =
+            poll_instance_state(client, &self.instance_id, "terminated", opts.verbose).await
         {
             return Err(format!("Failed to verify termination: {}", e).into());
         };
 
-        output.stderr(&format!(
+        eprintln!(
             "\nDONE: Instance {} has been successfully terminated.",
             self.instance_id
-        ));
+        );
 
-        Ok(output)
+        Ok(())
     }
 }
 
@@ -459,7 +447,6 @@ async fn poll_instance_state(
     client: &Client,
     instance_id: &str,
     target_state: &str,
-    _output: &Output,
     verbose: bool,
 ) -> crate::error::Result<()> {
     const MAX_ATTEMPTS: u32 = 60; // Maximum number of polling attempts (5 minutes at 5s intervals)

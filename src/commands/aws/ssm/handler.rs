@@ -5,7 +5,6 @@ use serde_json::json;
 use std::process::{Command, Stdio};
 use tokio::signal::unix::{SignalKind, signal as tokio_signal};
 
-use crate::commands::Output;
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
@@ -13,7 +12,7 @@ use crate::commands::aws::{
 };
 
 impl AwsSsmCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             SsmSubCommand::Start(args) => args.execute(&client, opts).await,
@@ -22,7 +21,7 @@ impl AwsSsmCommand {
 }
 
 impl StartArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
         let instance_id = &self.id;
         if instance_id.is_empty() {
             return Err("Error: Invalid instance ARN.".into());
@@ -124,9 +123,8 @@ impl StartArg {
         if !exit_status.success() {
             return Err(format!("Session ended with code: {}", exit_status).into());
         }
-        let output = Output::new(opts.verbose);
-        output.stderr("Session ended");
-        Ok(output)
+        eprintln!("Session ended");
+        Ok(())
     }
 }
 

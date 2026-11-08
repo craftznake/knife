@@ -4,6 +4,7 @@ use aws_sdk_route53::{
 };
 use serde_json::{Value, json};
 
+use crate::{commands::aws::error::aws_err, error::Result};
 use crate::{
     commands::aws::{
         arg::GlobalOptions,
@@ -11,13 +12,9 @@ use crate::{
     },
     error::KnifeError,
 };
-use crate::{
-    commands::{Output, aws::error::aws_err},
-    error::Result,
-};
 
 impl AwsRoute53Command {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             Route53SubCommand::Get { domain } => execute(domain, &client, opts).await,
@@ -25,15 +22,14 @@ impl AwsRoute53Command {
     }
 }
 
-async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Result<Output> {
+async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Result<()> {
     // Basic domain validation
     if dns_name.is_empty() || !dns_name.contains('.') {
         return Err("Error: Invalid domain format. Please provide a valid domain name.".into());
     }
 
     // Find the appropriate hosted zone by trying different domain levels
-    let mut output = Output::new(opts.verbose);
-    let hosted_zone = find_hosted_zone_for_domain(client, &dns_name, &opts, &mut output).await?;
+    let hosted_zone = find_hosted_zone_for_domain(client, &dns_name, &opts).await?;
 
     // Get resource records for the domain
     let response = match client
@@ -75,19 +71,21 @@ async fn execute(dns_name: String, client: &Client, opts: GlobalOptions) -> Resu
         "records": record_values,
     });
 
-    output.stdout(&crate::commands::aws::resource::output::render(
-        &result,
-        opts.output_format,
-        crate::commands::aws::resource::output::ResourceKind::Route53,
-    )?);
-    Ok(output)
+    println!(
+        "{}",
+        crate::commands::aws::resource::output::render(
+            &result,
+            opts.output_format,
+            crate::commands::aws::resource::output::ResourceKind::Route53,
+        )?
+    );
+    Ok(())
 }
 
 async fn find_hosted_zone_for_domain(
     client: &Client,
     domain: &str,
     opts: &GlobalOptions,
-    output: &mut Output,
 ) -> Result<HostedZone, KnifeError> {
     // Try to find hosted zone by checking domain and its parent domains
     let domain_parts: Vec<&str> = domain.split('.').collect();
@@ -97,10 +95,7 @@ async fn find_hosted_zone_for_domain(
         let candidate_domain_with_dot = format!("{}.", candidate_domain);
 
         if opts.verbose {
-            output.stderr(&format!(
-                "Trying to find hosted zone for: {}",
-                candidate_domain
-            ));
+            eprintln!("Trying to find hosted zone for: {}", candidate_domain);
         }
 
         match client
@@ -115,11 +110,7 @@ async fn find_hosted_zone_for_domain(
                 for zone in zones {
                     if candidate_domain_with_dot == zone.name() {
                         if opts.verbose {
-                            output.stderr(&format!(
-                                "Found hosted zone: {} ({})",
-                                zone.name(),
-                                zone.id()
-                            ));
+                            eprintln!("Found hosted zone: {} ({})", zone.name(), zone.id());
                         }
                         return Ok(zone.clone());
                     }
@@ -127,20 +118,17 @@ async fn find_hosted_zone_for_domain(
             }
             Err(err) => {
                 if opts.verbose {
-                    output.stderr(&format!(
-                        "Failed to check domain '{}': {}",
-                        candidate_domain, err
-                    ));
+                    eprintln!("Failed to check domain '{}': {}", candidate_domain, err);
                 }
             }
         }
     }
 
-    output.stderr(&format!(
+    eprintln!(
         "Error: No hosted zone found for domain '{}' or any of its parent domains",
         domain
-    ));
-    output.stderr("Make sure the domain is managed by Route53 in your AWS account.");
+    );
+    eprintln!("Make sure the domain is managed by Route53 in your AWS account.");
     Err(format!(
         "Error: No hosted zone found for domain '{}' or any of its parent domains",
         domain

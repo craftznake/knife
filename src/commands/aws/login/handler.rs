@@ -12,15 +12,14 @@ use std::{
 use crate::{
     aliases::{self, Alias},
     aws_profiles,
-    commands::{Output, aws::login::arg::AwsLoginCommand, utils::setup_ctrlc},
+    commands::{aws::login::arg::AwsLoginCommand, utils::setup_ctrlc},
     error::{KnifeError, Result},
     hc, kubeconfig, sessions,
 };
 
 impl AwsLoginCommand {
-    pub async fn execute(self, verbose: bool) -> Result<Output> {
-        let output = Output::new(verbose);
-        migrate_legacy_state(&output);
+    pub async fn execute(self, verbose: bool) -> Result<()> {
+        migrate_legacy_state();
 
         if self.hc && !hc::available() {
             return Err("`--hc` requires herdr-core's `hc` on PATH".into());
@@ -28,7 +27,7 @@ impl AwsLoginCommand {
         let use_hc = self.hc;
 
         if sessions::current_id().is_some() {
-            output.stderr(
+            eprintln!(
                 "note: already inside a knife session; the new alias replaces it in this pane",
             );
         }
@@ -37,8 +36,8 @@ impl AwsLoginCommand {
         let profile_arg = self.profile.clone();
         let context_arg = self.context.clone();
 
-        setup_ctrlc(&output);
-        let alias = resolve_alias(&output, requested_alias.as_deref(), profile_arg.as_deref())?;
+        setup_ctrlc();
+        let alias = resolve_alias(requested_alias.as_deref(), profile_arg.as_deref())?;
         let config_path = alias.aws_config.clone().ok_or_else(|| {
             format!(
                 "alias '{}' has no AWS config file (expected {})",
@@ -49,7 +48,7 @@ impl AwsLoginCommand {
 
         let profile = match profile_arg {
             Some(profile) => profile,
-            None => select_profile(&output, &config_path, &alias.name)?,
+            None => select_profile(&config_path, &alias.name)?,
         };
         if !aws_profiles::profile_exists(&config_path, &profile) {
             return Err(
@@ -72,20 +71,16 @@ impl AwsLoginCommand {
         // Only talk to the browser when the cached token is gone or expired.
         match &sso_profile {
             Some(sso) if aws_profiles::sso_token_valid(sso) => {
-                output.stderr(&format!(
-                    "SSO session for '{profile}' is still valid, skipping `aws sso login`"
-                ));
+                eprintln!("SSO session for '{profile}' is still valid, skipping `aws sso login`");
             }
             Some(_) => {
-                output.stderr(&format!(
-                    "SSO session for '{profile}' is missing or expired, starting login"
-                ));
+                eprintln!("SSO session for '{profile}' is missing or expired, starting login");
                 sso_login(&profile, &config_path)?;
             }
-            None => output.stderr(&format!(
+            None => eprintln!(
                 "'{profile}' has no sso_session/sso_start_url in {}, skipping SSO login",
                 config_path.display()
-            )),
+            ),
         }
 
         let region = sso_profile
@@ -107,8 +102,8 @@ impl AwsLoginCommand {
                 "context": kube.context,
                 "_url": login_url,
             });
-            output.stdout(&serde_json::to_string_pretty(&response)?);
-            return Ok(output);
+            println!("{}", serde_json::to_string_pretty(&response)?);
+            return Ok(());
         }
 
         let shell = self
@@ -137,18 +132,18 @@ impl AwsLoginCommand {
             started_at: sessions::now(),
         };
         if use_hc {
-            return start_hc_session(&output, session, &shell);
+            return start_hc_session(session, &shell);
         }
 
         if let Err(err) = sessions::record(&session) {
-            output.stderr(&format!("warning: could not record session: {err}"));
+            eprintln!("warning: could not record session: {err}");
         }
 
-        pin_and_exec(&output, &session, &shell)
+        pin_and_exec(&session, &shell)
     }
 }
 
-fn resolve_alias(output: &Output, requested: Option<&str>, profile: Option<&str>) -> Result<Alias> {
+fn resolve_alias(requested: Option<&str>, profile: Option<&str>) -> Result<Alias> {
     if let Some(name) = requested {
         return aliases::find(name).ok_or_else(|| {
             format!(
@@ -184,23 +179,23 @@ fn resolve_alias(output: &Output, requested: Option<&str>, profile: Option<&str>
             return Ok(matches.remove(0));
         }
         if !matches.is_empty() {
-            return select_alias(output, matches);
+            return select_alias(matches);
         }
     }
 
-    select_alias(output, aliases)
+    select_alias(aliases)
 }
 
-fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias> {
+fn select_alias(aliases: Vec<Alias>) -> Result<Alias> {
     let mut aliases: Vec<Alias> = aliases
         .into_iter()
         .filter(|alias| alias.has_aws_config())
         .collect();
     if aliases.is_empty() {
-        output.stderr(&format!(
+        eprintln!(
             "No AWS alias configs found in {}",
             aliases::aws_alias_dir().display()
-        ));
+        );
         return Err(format!(
             "No AWS alias configs found in {}",
             aliases::aws_alias_dir().display()
@@ -235,19 +230,16 @@ fn select_alias(output: &Output, aliases: Vec<Alias>) -> Result<Alias> {
     {
         Ok(Some(index)) => Ok(aliases.swap_remove(index)),
         Ok(None) | Err(_) => {
-            output.stderr("\nSelection cancelled");
+            eprintln!("\nSelection cancelled");
             Err(KnifeError::Cancelled)
         }
     }
 }
 
-fn select_profile(output: &Output, config_path: &Path, alias: &str) -> Result<String> {
+fn select_profile(config_path: &Path, alias: &str) -> Result<String> {
     let mut profiles = aws_profiles::sso_profiles_from(config_path)?;
     if profiles.is_empty() {
-        output.stderr(&format!(
-            "No AWS SSO profiles found in {}",
-            config_path.display()
-        ));
+        eprintln!("No AWS SSO profiles found in {}", config_path.display());
         return Err(format!("No AWS SSO profiles found in {}", config_path.display()).into());
     }
 
@@ -274,7 +266,7 @@ fn select_profile(output: &Output, config_path: &Path, alias: &str) -> Result<St
     {
         Ok(Some(index)) => Ok(profiles[index].name.clone()),
         Ok(None) | Err(_) => {
-            output.stderr("\nSelection cancelled");
+            eprintln!("\nSelection cancelled");
             Err(KnifeError::Cancelled)
         }
     }
@@ -355,7 +347,7 @@ fn prepare_kubeconfig(
 /// `~/.knife/knife.toml` and `~/.knife/shell/shell.*` were the old
 /// "last used profile" state, which leaked across panes. Sessions are
 /// env-pinned now, so drop the leftovers once, visibly.
-fn migrate_legacy_state(output: &Output) {
+fn migrate_legacy_state() {
     let Ok(dir) = sessions::config_dir() else {
         return;
     };
@@ -369,8 +361,7 @@ fn migrate_legacy_state(output: &Output) {
 
     let _ = fs::remove_file(&last_profile);
     let _ = fs::remove_dir_all(&shell_dir);
-    output
-        .stderr("removed legacy ~/.knife state (knife.toml, shell/); sessions are env-pinned now");
+    eprint!("removed legacy ~/.knife state (knife.toml, shell/); sessions are env-pinned now");
 }
 
 /// Replace this process with a shell whose env is pinned to the session.
@@ -378,15 +369,15 @@ fn migrate_legacy_state(output: &Output) {
 /// `exec` (rather than spawn + wait) keeps a single process in the pane, so
 /// signals, job control and the shell's exit code behave as if you had
 /// started the shell yourself.
-fn pin_and_exec(output: &Output, session: &sessions::Session, shell: &str) -> Result<Output> {
-    output.stderr(&format!(
+fn pin_and_exec(session: &sessions::Session, shell: &str) -> Result<()> {
+    eprintln!(
         "knife session {}: alias={} profile={} region={} context={} (exit the shell to leave)",
         session.id,
         session.alias.as_deref().unwrap_or("-"),
         session.profile,
         session.region.as_deref().unwrap_or("-"),
         session.kube_context.as_deref().unwrap_or("-"),
-    ));
+    );
 
     // Terminal title only: starship's `[aws]` module renders $profile from
     // AWS_PROFILE, so there is no need to rewrite PS1.
@@ -415,11 +406,7 @@ fn pin_and_exec(output: &Output, session: &sessions::Session, shell: &str) -> Re
 }
 
 /// Start an hc-backed session, attach to it, and leave it alive on detach.
-fn start_hc_session(
-    output: &Output,
-    mut session: sessions::Session,
-    shell: &str,
-) -> Result<Output> {
+fn start_hc_session(mut session: sessions::Session, shell: &str) -> Result<()> {
     let labels = hc_labels(&session);
     let env = sessions::pinned_env(&session);
     let cwd = session
@@ -454,10 +441,10 @@ fn start_hc_session(
         session.pid = pid;
     }
     if let Err(err) = sessions::record(&session) {
-        output.stderr(&format!("warning: could not record session: {err}"));
+        eprintln!("warning: could not record session: {err}");
     }
 
-    output.stderr(&format!(
+    eprintln!(
         "knife session {}: alias={} profile={} region={} context={} hc={} (ctrl+\\ detaches; `knife session switch {}` reattaches)",
         session.id,
         session.alias.as_deref().unwrap_or("-"),
@@ -466,7 +453,7 @@ fn start_hc_session(
         session.kube_context.as_deref().unwrap_or("-"),
         terminal.address,
         session.id,
-    ));
+    );
 
     let err = hc::attach(&terminal.address);
     Err(format!(

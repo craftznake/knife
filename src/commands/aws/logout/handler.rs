@@ -1,21 +1,18 @@
 use std::process::Command;
 
-use crate::commands::Output;
 use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::logout::arg::AwsLogoutCommand;
 
 impl AwsLogoutCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
-        let output = Output::new(opts.verbose);
-
+    pub async fn execute(self, _opts: GlobalOptions) -> crate::error::Result<()> {
         // Perform SSO logout
         match sso_logout(self.profile.as_deref()).await {
             Ok(_) => {
-                output.stderr("SSO logout completed successfully");
-                Ok(output)
+                eprintln!("SSO logout completed successfully");
+                Ok(())
             }
             Err(e) => {
-                output.stderr(&format!("SSO logout failed: {}", e));
+                eprintln!("SSO logout failed: {}", e);
                 Err(e)
             }
         }

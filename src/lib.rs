@@ -29,14 +29,14 @@ pub async fn run() -> std::process::ExitCode {
     let args = KnifeArgs::parse();
 
     let result = match args.command {
-        Command::Completion(c) => c.execute().map(drop),
-        Command::Jwt(c) => commands::jwt::run(c).map(drop),
-        Command::Echo(c) => commands::echo::run(c).await.map(drop),
-        Command::Base64(c) => commands::base64::run(c).map(drop),
-        Command::Aws(c) => commands::aws::run(c).await.map(drop),
-        Command::Alias(c) => commands::alias::run(c).map(drop),
-        Command::Kube(c) => commands::kube::run(c).map(drop),
-        Command::Session(c) => commands::session::run(c).map(drop),
+        Command::Completion(c) => c.execute(),
+        Command::Jwt(c) => commands::jwt::run(c),
+        Command::Echo(c) => commands::echo::run(c).await,
+        Command::Base64(c) => commands::base64::run(c),
+        Command::Aws(c) => commands::aws::run(c).await,
+        Command::Alias(c) => commands::alias::run(c),
+        Command::Kube(c) => commands::kube::run(c),
+        Command::Session(c) => commands::session::run(c),
     };
 
     match result {

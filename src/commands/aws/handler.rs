@@ -2,13 +2,13 @@ use aws_config::{BehaviorVersion, Region, SdkConfig};
 
 use crate::{
     commands::{
-        AwsCommand, Output,
+        AwsCommand,
         aws::arg::{AwsHandlerCommand, GlobalOptions},
     },
     error::Result,
 };
 
-pub async fn run(cmd: AwsCommand) -> Result<Output> {
+pub async fn run(cmd: AwsCommand) -> Result<()> {
     let mut command_args = cmd;
     let (_requested_profile, resource, identifier, is_read) = recent_target(&command_args);
     command_args.normalize_resource()?;
@@ -47,7 +47,7 @@ pub async fn run(cmd: AwsCommand) -> Result<Output> {
     };
 
     // Note: SSO command is handled above before credential loading
-    let output = match command {
+    match command {
         AwsHandlerCommand::Elb(elb_cmd) => elb_cmd.execute(opts).await?,
         AwsHandlerCommand::Whoami(whoami_cmd) => whoami_cmd.execute(opts).await?,
         AwsHandlerCommand::Route53(route53_cmd) => route53_cmd.execute(opts).await?,
@@ -70,7 +70,7 @@ pub async fn run(cmd: AwsCommand) -> Result<Output> {
             crate::recents::record(&active_profile, &account_id, resource, &identifier);
         }
     }
-    Ok(output)
+    Ok(())
 }
 
 fn recent_target(

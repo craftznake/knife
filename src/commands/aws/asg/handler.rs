@@ -2,7 +2,6 @@ use dialoguer::Confirm;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-use crate::commands::Output;
 use crate::commands::aws::asg::arg::AttachInstancesArg;
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
@@ -13,14 +12,14 @@ use crate::error::{AwsErrorKind, KnifeError};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
 impl AwsAsgCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<()> {
         let client = Client::new(&opts.sdk_config);
         let name = self.name.clone();
         match self.command {
             AsgSubCommand::Get => self.get_asg(&client, &opts, &name).await,
             AsgSubCommand::Scale(args) => args.execute(name, &client, &opts).await,
-            AsgSubCommand::DetachInstances(args) => args.execute(name, &client, &opts).await,
-            AsgSubCommand::AttachInstances(args) => args.execute(name, &client, &opts).await,
+            AsgSubCommand::DetachInstances(args) => args.execute(name, &client).await,
+            AsgSubCommand::AttachInstances(args) => args.execute(name, &client).await,
         }
     }
 
@@ -29,16 +28,18 @@ impl AwsAsgCommand {
         client: &Client,
         opts: &GlobalOptions,
         name: &str,
-    ) -> crate::error::Result<Output> {
+    ) -> crate::error::Result<()> {
         match get_asg_details(client, name, opts.verbose).await {
             Ok(asg) => {
-                let output = Output::new(opts.verbose);
-                output.stdout(&crate::commands::aws::resource::output::render(
-                    &asg,
-                    opts.output_format,
-                    crate::commands::aws::resource::output::ResourceKind::Asg,
-                )?);
-                Ok(output)
+                println!(
+                    "{}",
+                    crate::commands::aws::resource::output::render(
+                        &asg,
+                        opts.output_format,
+                        crate::commands::aws::resource::output::ResourceKind::Asg,
+                    )?
+                );
+                Ok(())
             }
             Err(error_msg) => Err(format!("Error getting ASG: {}", error_msg).into()),
         }
@@ -46,17 +47,19 @@ impl AwsAsgCommand {
 }
 
 #[allow(dead_code)]
-pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<Output> {
+pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     match get_asg_details(&client, &name, opts.verbose).await {
         Ok(asg) => {
-            let output = Output::new(opts.verbose);
-            output.stdout(&crate::commands::aws::resource::output::render(
-                &asg,
-                opts.output_format,
-                crate::commands::aws::resource::output::ResourceKind::Asg,
-            )?);
-            Ok(output)
+            println!(
+                "{}",
+                crate::commands::aws::resource::output::render(
+                    &asg,
+                    opts.output_format,
+                    crate::commands::aws::resource::output::ResourceKind::Asg,
+                )?
+            );
+            Ok(())
         }
         Err(error_msg) => Err(format!("Error getting ASG: {}", error_msg).into()),
     }
@@ -305,7 +308,7 @@ impl ScaleArg {
         name: String,
         client: &Client,
         opts: &GlobalOptions,
-    ) -> crate::error::Result<Output> {
+    ) -> crate::error::Result<()> {
         if name.is_empty() {
             return Err("Error: Invalid ASG name.".into());
         }
@@ -321,12 +324,11 @@ impl ScaleArg {
             .into());
         }
 
-        let output = Output::new(opts.verbose);
         // Show ASG state before scaling
-        output.stderr("ASG State BEFORE Scaling:");
+        eprintln!("ASG State BEFORE Scaling:");
         match get_asg_details(client, &name, opts.verbose).await {
             Ok(asg) => {
-                output.stdout(&serde_json::to_string_pretty(&asg).unwrap());
+                println!("{}", serde_json::to_string_pretty(&asg).unwrap());
             }
             Err(error_msg) => {
                 return Err(format!("Error getting ASG: {}", error_msg).into());
@@ -334,15 +336,15 @@ impl ScaleArg {
         }
 
         // Show what we're about to change
-        output.stderr("Scaling to:");
+        eprintln!("Scaling to:");
         if let Some(min) = self.min_size {
-            output.stderr(&format!("min size: {}", min));
+            eprintln!("min size: {}", min);
         }
         if let Some(max) = self.max_size {
-            output.stderr(&format!("max size: {}", max));
+            eprintln!("max size: {}", max);
         }
         if let Some(desired) = self.desired_capacity {
-            output.stderr(&format!("desired capacity: {}", desired));
+            eprintln!("desired capacity: {}", desired);
         }
 
         // Confirmation prompt (unless --yes flag is used)
@@ -353,8 +355,8 @@ impl ScaleArg {
                 .interact()
                 .unwrap_or(false)
             {
-                output.stderr("Scaling cancelled.");
-                return Ok(output);
+                eprintln!("Scaling cancelled.");
+                return Ok(());
             }
         }
 
@@ -368,32 +370,24 @@ impl ScaleArg {
             .send()
             .await
             .map_err(aws_err("scale ASG"))?;
-        output.stderr("Scaling operation completed successfully");
+        eprintln!("Scaling operation completed successfully");
 
         // Show ASG state after scaling
-        output.stderr("ASG State AFTER Scaling:");
+        eprintln!("ASG State AFTER Scaling:");
         match get_asg_details(client, &name, opts.verbose).await {
             Ok(asg) => {
-                output.stdout(&serde_json::to_string_pretty(&asg).unwrap());
+                println!("{}", serde_json::to_string_pretty(&asg).unwrap());
             }
             Err(error_msg) => {
-                output.stderr(&format!(
-                    "Warning: Error getting ASG after scaling: {}",
-                    error_msg
-                ));
+                eprintln!("Warning: Error getting ASG after scaling: {}", error_msg);
             }
         }
-        Ok(output)
+        Ok(())
     }
 }
 
 impl DetachInstancesArg {
-    async fn execute(
-        self,
-        name: String,
-        client: &Client,
-        opts: &GlobalOptions,
-    ) -> crate::error::Result<Output> {
+    async fn execute(self, name: String, client: &Client) -> crate::error::Result<()> {
         let response = client
             .detach_instances()
             .set_instance_ids(Some(self.ids))
@@ -429,19 +423,13 @@ impl DetachInstancesArg {
                         })
                         .collect::<Vec<Value>>()
                 );
-        let output = Output::new(opts.verbose);
-        output.stdout(&serde_json::to_string_pretty(&result).unwrap());
-        Ok(output)
+        println!("{}", serde_json::to_string_pretty(&result).unwrap());
+        Ok(())
     }
 }
 
 impl AttachInstancesArg {
-    async fn execute(
-        self,
-        name: String,
-        client: &Client,
-        opts: &GlobalOptions,
-    ) -> crate::error::Result<Output> {
+    async fn execute(self, name: String, client: &Client) -> crate::error::Result<()> {
         client
             .attach_instances()
             .set_instance_ids(Some(self.ids))
@@ -449,8 +437,7 @@ impl AttachInstancesArg {
             .send()
             .await
             .map_err(aws_err("attach instances"))?;
-        let output = Output::new(opts.verbose);
-        output.stderr("done");
-        Ok(output)
+        eprintln!("done");
+        Ok(())
     }
 }

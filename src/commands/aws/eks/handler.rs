@@ -1,14 +1,12 @@
-use aws_sdk_eks::Client;
-
-use crate::commands::Output;
-use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::{GlobalOptions, OutputFormat},
     eks::arg::{AwsEksCommand, ClustersArg, EksGetCommand, EksGetResource, EksSubCommand},
+    error::aws_err,
 };
+use aws_sdk_eks::Client;
 
 impl AwsEksCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             EksSubCommand::Get(get) => get.execute(&client, opts).await,
@@ -17,7 +15,7 @@ impl AwsEksCommand {
 }
 
 impl EksGetCommand {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
         match self.resource {
             EksGetResource::Clusters(args) => args.execute(client, opts).await,
         }
@@ -25,7 +23,7 @@ impl EksGetCommand {
 }
 
 impl ClustersArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<Output> {
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> crate::error::Result<()> {
         let mut names = Vec::new();
         let mut next_token = None;
 
@@ -51,8 +49,7 @@ impl ClustersArg {
             OutputFormat::Table | OutputFormat::Wide => names.join("\n"),
         };
 
-        let output = Output::new(opts.verbose);
-        output.stdout(&rendered);
-        Ok(output)
+        println!("{}", rendered);
+        Ok(())
     }
 }

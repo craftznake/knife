@@ -1,13 +1,12 @@
 use dialoguer::FuzzySelect;
 
 use crate::aws_profiles::get_sso_profiles;
-use crate::commands::Output;
 use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::console::arg::{AwsConsoleCommand, ConsoleSubCommand, Login};
 use crate::error::KnifeError;
 
 impl AwsConsoleCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<()> {
         match self.command {
             ConsoleSubCommand::Login(args) => args.execute(opts.verbose).await,
         }
@@ -15,8 +14,7 @@ impl AwsConsoleCommand {
 }
 
 impl Login {
-    async fn execute(self, verbose: bool) -> crate::error::Result<Output> {
-        let output = Output::new(verbose);
+    async fn execute(self, _verbose: bool) -> crate::error::Result<()> {
         // Same resolution as the rest of knife: --profile, then the profile
         // pinned by `knife aws login` in this shell.
         let profile: Option<String> = self.profile.or_else(|| std::env::var("AWS_PROFILE").ok());
@@ -30,7 +28,7 @@ impl Login {
                 .ok_or(format!("failed to get sso_profile {name}"))?,
             None => {
                 if profiles.is_empty() {
-                    output.stderr("No AWS SSO profiles found in ~/.aws/config");
+                    eprintln!("No AWS SSO profiles found in ~/.aws/config");
                     return Err("Error: No AWS SSO profiles found in ~/.aws/config".into());
                 }
 
@@ -44,7 +42,7 @@ impl Login {
                     let term = console::Term::stdout();
                     let _ = term.show_cursor();
                 }) {
-                    output.stderr(&format!("failed to setup ctrl_c handler. {e:?}"));
+                    eprintln!("failed to setup ctrl_c handler. {e:?}");
                 };
 
                 profiles.sort_by_key(|p| p.name.clone());
@@ -61,7 +59,7 @@ impl Login {
 
                     Ok(None) | Err(_) => {
                         // Restore cursor visibility on exit
-                        output.stderr("\nSelection cancelled");
+                        eprintln!("\nSelection cancelled");
                         return Err(KnifeError::Cancelled);
                     }
                 }
@@ -72,6 +70,6 @@ impl Login {
             "{}#/console?account_id={}&role_name={}",
             sso_profile.start_url, sso_profile.account_id, sso_profile.role_name
         ));
-        Ok(output)
+        Ok(())
     }
 }

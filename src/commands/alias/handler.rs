@@ -10,43 +10,39 @@ use std::{
 use crate::{
     aliases::{self, Alias},
     aws_profiles,
-    commands::{
-        Output,
-        alias::arg::{Add, AliasCommand, AliasSubCommand, Ls, Show},
-    },
+    commands::alias::arg::{Add, AliasCommand, AliasSubCommand, Ls, Show},
     error::Result,
     kubeconfig,
 };
 
-pub fn run(cmd: AliasCommand) -> Result<Output> {
-    let output = Output::new(false);
+pub fn run(cmd: AliasCommand) -> Result<()> {
     match cmd.command {
         AliasSubCommand::Ls(Ls { json }) => {
             let views: Vec<AliasView> = aliases::list().iter().map(AliasView::from_alias).collect();
             if json {
-                output.stdout(&serde_json::to_string_pretty(&views)?);
+                println!("{}", serde_json::to_string_pretty(&views)?);
             } else {
-                output.stdout(&render(&views));
+                println!("{}", render(&views));
             }
-            Ok(output)
+            Ok(())
         }
         AliasSubCommand::Show(Show { name, json }) => {
             let alias = aliases::find(&name).ok_or_else(|| format!("alias '{name}' not found"))?;
             let view = AliasView::from_alias(&alias);
             if json {
-                output.stdout(&serde_json::to_string_pretty(&view)?);
+                println!("{}", serde_json::to_string_pretty(&view)?);
             } else {
-                output.stdout(&render(std::slice::from_ref(&view)));
+                println!("{}", render(std::slice::from_ref(&view)));
             }
-            Ok(output)
+            Ok(())
         }
         AliasSubCommand::Add(Add {
             name,
             profile,
             force,
         }) => {
-            add(&output, &name, profile.as_deref(), force)?;
-            Ok(output)
+            add(&name, profile.as_deref(), force)?;
+            Ok(())
         }
     }
 }
@@ -92,7 +88,7 @@ impl AliasView {
     }
 }
 
-fn add(output: &Output, name: &str, profile: Option<&str>, force: bool) -> Result<()> {
+fn add(name: &str, profile: Option<&str>, force: bool) -> Result<()> {
     if !aliases::valid_name(name) {
         return Err(format!("invalid alias name '{name}'").into());
     }
@@ -107,13 +103,13 @@ fn add(output: &Output, name: &str, profile: Option<&str>, force: bool) -> Resul
     }
     if !path.exists() {
         create_private(&path)?;
-        output.stderr(&format!("created {}", path.display()));
+        eprintln!("created {}", path.display());
     }
 
-    output.stderr(&format!(
+    eprintln!(
         "running `aws configure sso` with AWS_CONFIG_FILE={}",
         path.display()
-    ));
+    );
     let mut command = Command::new("aws");
     command.arg("configure").arg("sso");
     if let Some(profile) = profile {
@@ -127,7 +123,7 @@ fn add(output: &Output, name: &str, profile: Option<&str>, force: bool) -> Resul
         return Err(format!("`aws configure sso` failed with code: {status}").into());
     }
 
-    output.stderr(&format!("alias '{name}' is ready"));
+    eprintln!("alias '{name}' is ready");
     println!("{name}");
     Ok(())
 }

@@ -1,4 +1,3 @@
-use crate::commands::Output;
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
@@ -15,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 impl AwsElbCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {
             ElbSubCommand::Get(args) => args.execute(&client, opts).await,
@@ -26,10 +25,9 @@ impl AwsElbCommand {
 }
 
 impl GetArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
-        let output = Output::new(opts.verbose);
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
         if opts.verbose {
-            output.stderr("Searching for ELB...");
+            eprintln!("Searching for ELB...");
         }
         let matched_lbs = if !self.fuzzy {
             // For exact search, use the original name (case-sensitive)
@@ -40,10 +38,7 @@ impl GetArg {
         };
 
         if opts.verbose {
-            output.stderr(&format!(
-                "Found {} matching load balancer(s)",
-                matched_lbs.len()
-            ));
+            eprintln!("Found {} matching load balancer(s)", matched_lbs.len());
         }
 
         let lb_data: Vec<Value> = matched_lbs
@@ -51,12 +46,15 @@ impl GetArg {
             .map(|lb| if opts.verbose { lb.long() } else { lb.short() })
             .collect();
 
-        output.stdout(&crate::commands::aws::resource::output::render(
-            &serde_json::to_value(&lb_data)?,
-            opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Elb,
-        )?);
-        Ok(output)
+        println!(
+            "{}",
+            crate::commands::aws::resource::output::render(
+                &serde_json::to_value(&lb_data)?,
+                opts.output_format,
+                crate::commands::aws::resource::output::ResourceKind::Elb,
+            )?
+        );
+        Ok(())
     }
 }
 
@@ -198,9 +196,7 @@ impl LoadBalancerExt for LoadBalancer {
 }
 
 impl GetRulesArg {
-    pub async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
-        let output = Output::new(opts.verbose);
-
+    pub async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
         // Fetch all rules from the listener
         let rules = client
             .describe_rules()
@@ -213,13 +209,10 @@ impl GetRulesArg {
 
         if rules.is_empty() {
             if opts.verbose {
-                output.stderr(&format!(
-                    "No rules found for listener: {}",
-                    self.listener_arn
-                ));
+                eprintln!("No rules found for listener: {}", self.listener_arn);
             }
-            output.stdout("[]");
-            return Ok(output);
+            println!("[]");
+            return Ok(());
         }
 
         // Get rule ARNs for tag lookup
@@ -231,7 +224,7 @@ impl GetRulesArg {
         // Fetch tags for all rules only if we are running with verbose or we have the tag_filters
         let rule_tags = if rule_arns.is_empty() {
             if opts.verbose {
-                output.stderr("Warning: No valid rule ARNs found");
+                eprintln!("Warning: No valid rule ARNs found");
             }
             Some(HashMap::new())
         } else if opts.verbose || self.tag.is_some() {
@@ -251,7 +244,7 @@ impl GetRulesArg {
             let required_tags = parse_tag_filters(tag_filters);
 
             if opts.verbose {
-                output.stderr(&format!("Filtering rules with tags: {:?}", required_tags));
+                eprintln!("Filtering rules with tags: {:?}", required_tags);
             }
 
             // Filter rules that have ALL required tags
@@ -270,7 +263,7 @@ impl GetRulesArg {
                     .collect()
             } else {
                 // This shouldn't happen, but handle it gracefully
-                output.stderr("Warning: Tag filtering requested but tags were not fetched");
+                eprintln!("Warning: Tag filtering requested but tags were not fetched");
                 rules
             }
         } else {
@@ -284,7 +277,7 @@ impl GetRulesArg {
         };
 
         if opts.verbose {
-            output.stderr(&format!("Found {} matching rule(s)", final_rules.len()));
+            eprintln!("Found {} matching rule(s)", final_rules.len());
         }
 
         // Format output with tags
@@ -307,12 +300,15 @@ impl GetRulesArg {
             final_rules.iter().map(|rule| rule.short()).collect()
         };
 
-        output.stdout(&crate::commands::aws::resource::output::render(
-            &serde_json::to_value(&rule_data)?,
-            opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::ElbRules,
-        )?);
-        Ok(output)
+        println!(
+            "{}",
+            crate::commands::aws::resource::output::render(
+                &serde_json::to_value(&rule_data)?,
+                opts.output_format,
+                crate::commands::aws::resource::output::ResourceKind::ElbRules,
+            )?
+        );
+        Ok(())
     }
 }
 
@@ -526,9 +522,7 @@ impl ActionExt for Action {
     }
 }
 impl GetListenersArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<Output> {
-        let output = Output::new(opts.verbose);
-
+    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
         let response = client
             .describe_listeners()
             .set_load_balancer_arn(Some(self.loadbalancer_arn))
@@ -542,16 +536,19 @@ impl GetListenersArg {
                     .map(|l| if opts.verbose { l.long() } else { l.short() })
                     .collect();
 
-                output.stdout(&crate::commands::aws::resource::output::render(
-                    &serde_json::to_value(&listener_data)?,
-                    opts.output_format,
-                    crate::commands::aws::resource::output::ResourceKind::ElbListeners,
-                )?);
-                Ok(output)
+                println!(
+                    "{}",
+                    crate::commands::aws::resource::output::render(
+                        &serde_json::to_value(&listener_data)?,
+                        opts.output_format,
+                        crate::commands::aws::resource::output::ResourceKind::ElbListeners,
+                    )?
+                );
+                Ok(())
             }
             None => {
-                output.stderr("Empty listener");
-                Ok(output)
+                eprintln!("Empty listener");
+                Ok(())
             }
         }
     }

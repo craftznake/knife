@@ -7,15 +7,13 @@ use crate::error::KnifeError;
 use crate::kubeconfig;
 use crate::{
     commands::{
-        Output,
         kube::arg::{Current, KubeCommand, KubeListFormat, KubeSubCommand, Ls, Ns, Use},
         utils::setup_ctrlc,
     },
     error::Result,
 };
 
-pub fn run(cmd: KubeCommand) -> Result<Output> {
-    let output = Output::new(false);
+pub fn run(cmd: KubeCommand) -> Result<()> {
     let KubeCommand {
         kubeconfig,
         command,
@@ -48,21 +46,27 @@ pub fn run(cmd: KubeCommand) -> Result<Output> {
             };
             let contexts = kubeconfig::contexts_for_account(&info.contexts, account.as_deref());
             if json || format == KubeListFormat::Json {
-                output.stdout(&serde_json::to_string_pretty(&json!({
-                    "kubeconfig": path.display().to_string(),
-                    "account": account,
-                    "current_context": info.current_context,
-                    "namespace": info.namespace,
-                    "contexts": contexts,
-                }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "kubeconfig": path.display().to_string(),
+                        "account": account,
+                        "current_context": info.current_context,
+                        "namespace": info.namespace,
+                        "contexts": contexts,
+                    }))?
+                );
             } else {
-                output.stdout(&render_contexts(
-                    &path,
-                    &info,
-                    &contexts,
-                    account.as_deref(),
-                    format == KubeListFormat::Wide,
-                ));
+                println!(
+                    "{}",
+                    render_contexts(
+                        &path,
+                        &info,
+                        &contexts,
+                        account.as_deref(),
+                        format == KubeListFormat::Wide,
+                    )
+                );
             }
         }
         KubeSubCommand::Current(Current { json }) => {
@@ -72,18 +76,21 @@ pub fn run(cmd: KubeCommand) -> Result<Output> {
                 .clone()
                 .unwrap_or_else(|| "default".to_string());
             if json {
-                output.stdout(&serde_json::to_string_pretty(&json!({
-                    "kubeconfig": path.display().to_string(),
-                    "context": info.current_context,
-                    "namespace": namespace,
-                }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "kubeconfig": path.display().to_string(),
+                        "context": info.current_context,
+                        "namespace": namespace,
+                    }))?
+                );
             } else {
-                output.stdout(&format!(
+                println!(
                     "context:    {}\nnamespace:  {}\nkubeconfig: {}",
                     info.current_context.as_deref().unwrap_or("-"),
                     namespace,
                     path.display()
-                ));
+                );
             }
         }
         KubeSubCommand::Use(Use { context }) => {
@@ -94,7 +101,7 @@ pub fn run(cmd: KubeCommand) -> Result<Output> {
 
             let requested = match context {
                 Some(context) => context,
-                None => select_context(&output, &info, &path)?,
+                None => select_context(&info, &path)?,
             };
             let context = info.resolve_context(&requested).ok_or_else(|| {
                 format!(
@@ -107,32 +114,28 @@ pub fn run(cmd: KubeCommand) -> Result<Output> {
 
             kubeconfig::set_current_context(&path, context)?;
             let updated = kubeconfig::inspect(&path)?;
-            output.stderr(&format!(
+            eprintln!(
                 "switched {} to context '{}' (namespace: {})",
                 path.display(),
                 kubeconfig::short_context(context),
                 updated.namespace.as_deref().unwrap_or("default")
-            ));
+            );
         }
         KubeSubCommand::Ns(Ns { namespace }) => {
             kubeconfig::set_namespace(&path, &namespace)?;
             let updated = kubeconfig::inspect(&path)?;
-            output.stderr(&format!(
+            eprintln!(
                 "set namespace '{}' on context '{}' in {}",
                 namespace,
                 updated.current_context.as_deref().unwrap_or("-"),
                 path.display()
-            ));
+            );
         }
     }
-    Ok(output)
+    Ok(())
 }
 
-fn select_context(
-    output: &Output,
-    info: &kubeconfig::KubeConfig,
-    path: &std::path::Path,
-) -> Result<String> {
+fn select_context(info: &kubeconfig::KubeConfig, path: &std::path::Path) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         return Err("no context given and stdin is not a TTY; pass a context name".into());
     }
@@ -164,7 +167,7 @@ fn select_context(
         })
         .unwrap_or(0);
 
-    setup_ctrlc(output);
+    setup_ctrlc();
     match FuzzySelect::new()
         .with_prompt("Select kube context")
         .items(&labels)

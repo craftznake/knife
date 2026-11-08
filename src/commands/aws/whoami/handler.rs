@@ -1,4 +1,3 @@
-use crate::commands::Output;
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{arg::GlobalOptions, whoami::arg::AwsWhoAmICommand};
 use crate::error::Result;
@@ -6,7 +5,7 @@ use aws_sdk_sts::{Client, meta::PKG_VERSION};
 use serde_json::json;
 
 impl AwsWhoAmICommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<Output> {
+    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
 
         let response = client
@@ -15,15 +14,9 @@ impl AwsWhoAmICommand {
             .await
             .map_err(aws_err("get caller identity"))?;
 
-        // Create simple output
-        let output = Output::new(opts.verbose);
-
         // Add debug information
-        output.stderr(&format!("STS client version: {}", PKG_VERSION));
-        output.stderr(&format!(
-            "Region: {}",
-            opts.sdk_config.region().unwrap().as_ref()
-        ));
+        eprintln!("STS client version: {}", PKG_VERSION);
+        eprintln!("Region: {}", opts.sdk_config.region().unwrap().as_ref());
 
         // Set JSON data
         let data = json!({
@@ -32,8 +25,8 @@ impl AwsWhoAmICommand {
             "Arn": response.arn().unwrap_or("N/A"),
         });
 
-        output.stdout(&serde_json::to_string_pretty(&data).unwrap());
+        println!("{}", serde_json::to_string_pretty(&data).unwrap());
 
-        Ok(output)
+        Ok(())
     }
 }

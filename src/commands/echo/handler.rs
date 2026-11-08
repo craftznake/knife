@@ -19,10 +19,7 @@ use tokio::{signal, time::sleep};
 use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
 
-use crate::{
-    commands::{EchoCommand, Output},
-    error::Result,
-};
+use crate::{commands::EchoCommand, error::Result};
 
 // Constants
 const MAX_DELAY_MS: u64 = 100;
@@ -37,20 +34,19 @@ struct EchoHandler {
 }
 
 /// Main execution method - starts the web server with graceful shutdown
-pub async fn run(cmd: EchoCommand) -> Result<Output> {
-    let output = Output::new(cmd.debug);
+pub async fn run(cmd: EchoCommand) -> Result<()> {
     let handler = EchoHandler::new(cmd);
-    output.stderr(&format!(
+    eprintln!(
         "Starting echo server on {} with response text: {}",
         handler.listen_addr, handler.response_text
-    ));
+    );
 
     let bind_addr = handler.listen_addr.clone();
     let handler = Arc::new(handler);
     let app = build_router(handler.clone());
 
     handler.start_server(app, &bind_addr).await?;
-    Ok(output)
+    Ok(())
 }
 
 impl EchoHandler {
@@ -64,11 +60,10 @@ impl EchoHandler {
         }
     }
 
-    async fn start_server(&self, app: Router, bind_addr: &str) -> Result<Output> {
-        let mut output = Output::new(self.debug);
+    async fn start_server(&self, app: Router, bind_addr: &str) -> Result<()> {
         let listener = tokio::net::TcpListener::bind(bind_addr).await?;
         let local_addr = listener.local_addr()?;
-        output.stderr(&format!("\tEcho listening on: {}", local_addr));
+        eprintln!("\tEcho listening on: {}", local_addr);
 
         let server = axum::serve(listener, app);
 
@@ -77,18 +72,18 @@ impl EchoHandler {
                 result?;
             },
             _ = Self::shutdown_signal() => {
-                output.stderr("\nShutdown signal received, stopping server...");
+                eprintln!("\nShutdown signal received, stopping server...");
             }
         }
-        self.print_stats(&mut output).await;
-        Ok(output)
+        self.print_stats().await;
+        Ok(())
     }
 
     /// Print request statistics
-    async fn print_stats(&self, output: &mut Output) {
-        output.stderr("\n=== Request Stats ====");
+    async fn print_stats(&self) {
+        eprintln!("\n=== Request Stats ====");
         if self.stats.is_empty() {
-            output.stderr("No requests processed");
+            eprintln!("No requests processed");
             return;
         }
 
