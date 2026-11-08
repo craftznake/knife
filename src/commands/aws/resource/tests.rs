@@ -1,4 +1,11 @@
-use crate::{args::KnifeArgs, commands::aws::arg::OutputFormat, error::KnifeError};
+use crate::{
+    args::KnifeArgs,
+    commands::aws::{
+        arg::{AwsSubCommand, OutputFormat},
+        ec2::arg::{Ec2Action, SearchArg},
+    },
+    error::KnifeError,
+};
 use clap::Parser;
 use serde_json::json;
 
@@ -18,67 +25,66 @@ fn parse(args: &[&str]) -> KnifeArgs {
 
 fn output_format(args: &[&str]) -> OutputFormat {
     let parsed = parse(args);
-    let crate::args::Command::Aws(mut aws) = parsed.command else {
+    let crate::args::Command::Aws(aws) = parsed.command else {
         panic!("expected AWS")
     };
-    aws.normalize_resource().unwrap();
     aws.output_format
+}
+
+/// Parse `knife aws ec2 get …` and run the selector validation.
+fn ec2_search(args: &[&str]) -> Result<SearchArg, KnifeError> {
+    let crate::args::Command::Aws(aws) = parse(args).command else {
+        panic!("expected AWS")
+    };
+    let AwsSubCommand::Ec2(ec2) = aws.command else {
+        panic!("expected ec2")
+    };
+    let Ec2Action::Get(get) = ec2.command else {
+        panic!("expected ec2 get")
+    };
+    SearchArg::try_from(get)
 }
 
 #[test]
 fn canonical_resource_paths_parse() {
     for args in [
-        vec!["knife", "aws", "get", "ec2", "i-12345678", "-o", "json"],
+        vec!["knife", "aws", "ec2", "get", "i-12345678", "-o", "json"],
         vec![
-            "knife", "aws", "get", "elb", "api", "--limit", "8", "--exact", "--output", "yaml",
+            "knife", "aws", "elb", "get", "api", "--limit", "8", "--exact", "--output", "yaml",
         ],
+        vec!["knife", "aws", "elb", "listeners", "arn:x", "-o", "table"],
+        vec![
+            "knife", "aws", "elb", "rules", "arn:x", "-l", "env=prod", "--limit", "4", "-o", "wide",
+        ],
+        vec!["knife", "aws", "asg", "get", "group", "-o", "json"],
         vec![
             "knife",
             "aws",
-            "get",
-            "elb-listeners",
-            "arn:x",
-            "-o",
-            "table",
-        ],
-        vec![
-            "knife",
-            "aws",
-            "get",
-            "elb-rules",
-            "arn:x",
-            "-l",
-            "env=prod",
-            "--limit",
-            "4",
-            "-o",
-            "wide",
-        ],
-        vec!["knife", "aws", "get", "asg", "group", "-o", "json"],
-        vec![
-            "knife",
-            "aws",
-            "get",
             "route53",
+            "get",
             "example.com",
             "-o",
             "yaml",
         ],
-        vec!["knife", "aws", "describe", "ec2", "i-12345678"],
-        vec!["knife", "aws", "delete", "ec2", "i-12345678", "--yes"],
-        vec!["knife", "aws", "scale", "asg", "group", "--desired", "2"],
-        vec!["knife", "aws", "attach", "asg", "group", "i-1", "i-2"],
+        vec!["knife", "aws", "ec2", "describe", "i-12345678"],
+        vec!["knife", "aws", "ec2", "terminate", "i-12345678", "--yes"],
+        vec!["knife", "aws", "asg", "scale", "group", "--desired", "2"],
+        vec!["knife", "aws", "asg", "attach", "group", "i-1", "i-2"],
         vec![
             "knife",
             "aws",
-            "detach",
             "asg",
+            "detach",
             "group",
             "i-1",
             "--replace",
             "--yes",
         ],
+        vec!["knife", "aws", "eks", "clusters"],
         vec!["knife", "aws", "ssm", "start", "i-12345678"],
+        vec!["knife", "aws", "console", "--profile", "dev"],
+        vec!["knife", "login", "grab-stg", "--no-shell"],
+        vec!["knife", "logout"],
     ] {
         parse(&args);
     }
@@ -87,10 +93,21 @@ fn canonical_resource_paths_parse() {
 #[test]
 fn legacy_resource_paths_are_rejected() {
     for args in [
+        // verb-first forms
+        vec!["knife", "aws", "get", "ec2", "i-1"],
+        vec!["knife", "aws", "describe", "ec2", "i-1"],
+        vec!["knife", "aws", "delete", "ec2", "i-1"],
+        vec!["knife", "aws", "scale", "asg", "g"],
+        vec!["knife", "aws", "attach", "asg", "g", "i-1"],
+        vec!["knife", "aws", "detach", "asg", "g", "i-1"],
+        // moved to the top level / flattened
+        vec!["knife", "aws", "login"],
+        vec!["knife", "aws", "logout"],
+        vec!["knife", "aws", "console", "login"],
+        // old flag forms
         vec!["knife", "aws", "ec2", "get", "--id", "x"],
         vec!["knife", "aws", "elb", "get", "--name", "n"],
         vec!["knife", "aws", "asg", "--name", "g", "get"],
-        vec!["knife", "aws", "route53", "get", "d"],
         vec!["knife", "aws", "ssm", "start", "--id", "x"],
     ] {
         assert!(
@@ -110,21 +127,21 @@ fn context_flags_and_output_formats_parse() {
             "dev",
             "--region",
             "us-west-2",
-            "get",
             "ec2",
+            "get",
             "i-1",
         ],
-        vec!["knife", "aws", "get", "ec2", "i-1", "-o", "yaml"],
-        vec!["knife", "aws", "-o", "table", "get", "ec2", "i-1"],
+        vec!["knife", "aws", "ec2", "get", "i-1", "-o", "yaml"],
+        vec!["knife", "aws", "-o", "table", "ec2", "get", "i-1"],
     ] {
         parse(&argv);
     }
     assert_eq!(
-        output_format(&["knife", "aws", "get", "ec2", "i-1", "-o", "yaml"]),
+        output_format(&["knife", "aws", "ec2", "get", "i-1", "-o", "yaml"]),
         OutputFormat::Yaml
     );
     assert_eq!(
-        output_format(&["knife", "aws", "-o", "yaml", "get", "ec2", "i-1"]),
+        output_format(&["knife", "aws", "-o", "yaml", "ec2", "get", "i-1"]),
         OutputFormat::Yaml
     );
 }
@@ -132,45 +149,41 @@ fn context_flags_and_output_formats_parse() {
 #[test]
 fn required_identifiers_and_filter_requirements_are_enforced() {
     for argv in [
-        vec!["knife", "aws", "get", "route53"],
-        vec!["knife", "aws", "delete", "ec2"],
-        vec!["knife", "aws", "get", "ec2"],
+        vec!["knife", "aws", "route53", "get"],
+        vec!["knife", "aws", "ec2", "terminate"],
+        vec!["knife", "aws", "ec2", "get"],
         vec!["knife", "aws", "ssm", "start"],
-        vec!["knife", "aws", "get", "asg"],
+        vec!["knife", "aws", "asg", "get"],
     ] {
         assert!(
             KnifeArgs::try_parse_from(&argv).is_err(),
             "accepted {argv:?}"
         );
     }
-    let parsed = parse(&[
+    let conflict = ec2_search(&[
         "knife",
         "aws",
-        "get",
         "ec2",
+        "get",
         "--state",
         "running",
         "--private-ip",
         "1.2.3.4",
     ]);
-    let crate::args::Command::Aws(mut aws) = parsed.command else {
-        panic!("expected AWS")
-    };
-    assert!(aws.normalize_resource().is_err());
+    assert!(matches!(conflict, Err(KnifeError::InvalidInput(_))));
 
-    let crate::args::Command::Aws(mut aws) =
-        parse(&["knife", "aws", "get", "ec2", "--selector", "tag=blue"]).command
-    else {
-        panic!("expected AWS")
-    };
-    assert!(aws.normalize_resource().is_err());
+    let bad_key = ec2_search(&["knife", "aws", "ec2", "get", "--selector", "tag=blue"]);
+    assert!(matches!(bad_key, Err(KnifeError::InvalidInput(_))));
 
-    let crate::args::Command::Aws(mut aws) =
-        parse(&["knife", "aws", "get", "ec2", "--selector", "name=api"]).command
-    else {
-        panic!("expected AWS")
-    };
-    aws.normalize_resource().unwrap();
+    let search = ec2_search(&["knife", "aws", "ec2", "get", "--selector", "name=api"]).unwrap();
+    assert_eq!(search.name.as_deref(), Some("api"));
+
+    // A bare identifier is an instance id only when it looks like one.
+    let by_id = ec2_search(&["knife", "aws", "ec2", "get", "i-0abc"]).unwrap();
+    assert_eq!(by_id.instance_id.as_deref(), Some("i-0abc"));
+    assert_eq!(by_id.name, None);
+    let by_name = ec2_search(&["knife", "aws", "ec2", "get", "web"]).unwrap();
+    assert_eq!(by_name.name.as_deref(), Some("web"));
 }
 
 #[test]
@@ -315,16 +328,15 @@ fn jwt_destination_collision_is_scoped() {
     let parsed = parse(&[
         "knife",
         "aws",
-        "get",
         "ec2",
+        "get",
         "--private-ip",
         "1.2.3.4",
         "-o",
         "yaml",
     ]);
-    let crate::args::Command::Aws(mut aws) = parsed.command else {
+    let crate::args::Command::Aws(aws) = parsed.command else {
         panic!("expected AWS")
     };
-    aws.normalize_resource().unwrap();
     assert_eq!(aws.output_format, OutputFormat::Yaml);
 }

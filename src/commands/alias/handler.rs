@@ -190,7 +190,7 @@ fn render(views: &[AliasView]) -> String {
         ]);
     }
 
-    format!("{table}\n\nStart a pinned shell with `knife aws login --alias <alias>`.")
+    format!("{table}\n\nStart a pinned shell with `knife login --alias <alias>`.")
 }
 
 fn path_or_dash(value: &Option<String>) -> String {

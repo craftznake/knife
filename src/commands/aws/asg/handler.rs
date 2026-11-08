@@ -2,54 +2,26 @@ use dialoguer::Confirm;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-use crate::commands::aws::asg::arg::AttachInstancesArg;
-use crate::commands::aws::error::aws_err;
-use crate::commands::aws::{
-    arg::GlobalOptions,
-    asg::arg::{AsgSubCommand, AwsAsgCommand, DetachInstancesArg, ScaleArg},
+use crate::commands::aws::arg::GlobalOptions;
+use crate::commands::aws::asg::arg::{
+    AsgAction, AsgAttach, AsgDetach, AsgGet, AsgScale, AwsAsgCommand,
 };
-use crate::error::{AwsErrorKind, KnifeError};
+use crate::commands::aws::error::aws_err;
+use crate::error::{AwsErrorKind, KnifeError, Result};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
-impl AwsAsgCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> crate::error::Result<()> {
-        let client = Client::new(&opts.sdk_config);
-        let name = self.name.clone();
-        match self.command {
-            AsgSubCommand::Get => self.get_asg(&client, &opts, &name).await,
-            AsgSubCommand::Scale(args) => args.execute(name, &client, &opts).await,
-            AsgSubCommand::DetachInstances(args) => args.execute(name, &client).await,
-            AsgSubCommand::AttachInstances(args) => args.execute(name, &client).await,
-        }
-    }
-
-    async fn get_asg(
-        self,
-        client: &Client,
-        opts: &GlobalOptions,
-        name: &str,
-    ) -> crate::error::Result<()> {
-        match get_asg_details(client, name, opts.wide()).await {
-            Ok(asg) => {
-                println!(
-                    "{}",
-                    crate::commands::aws::resource::output::render(
-                        &asg,
-                        opts.output_format,
-                        crate::commands::aws::resource::output::ResourceKind::Asg,
-                    )?
-                );
-                Ok(())
-            }
-            Err(error_msg) => Err(format!("Error getting ASG: {}", error_msg).into()),
-        }
+pub async fn run(cmd: AwsAsgCommand, opts: &GlobalOptions) -> Result<()> {
+    match cmd.command {
+        AsgAction::Get(a) => get(a, opts).await,
+        AsgAction::Scale(a) => scale(a, opts).await,
+        AsgAction::Attach(a) => attach(a, opts).await,
+        AsgAction::Detach(a) => detach(a, opts).await,
     }
 }
 
-#[allow(dead_code)]
-pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<()> {
+async fn get(arg: AsgGet, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
-    match get_asg_details(&client, &name, opts.wide()).await {
+    match get_asg_details(&client, &arg.name, opts.long()).await {
         Ok(asg) => {
             println!(
                 "{}",
@@ -65,8 +37,151 @@ pub async fn get_asg(name: String, opts: GlobalOptions) -> crate::error::Result<
     }
 }
 
+async fn scale(arg: AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    if arg.name.is_empty() {
+        return Err("Error: Invalid ASG name.".into());
+    }
+
+    // Validate min/max size relationship
+    if let (Some(min), Some(max)) = (arg.min_size, arg.max_size)
+        && min > max
+    {
+        return Err(format!(
+            "Error: Min size ({}) cannot be greater than max size ({}).",
+            min, max
+        )
+        .into());
+    }
+
+    // Show ASG state before scaling
+    eprintln!("ASG State BEFORE Scaling:");
+    match get_asg_details(&client, &arg.name, false).await {
+        Ok(asg) => {
+            println!("{}", serde_json::to_string_pretty(&asg).unwrap());
+        }
+        Err(error_msg) => {
+            return Err(format!("Error getting ASG: {}", error_msg).into());
+        }
+    }
+
+    // Show what we're about to change
+    eprintln!("Scaling to:");
+    if let Some(min) = arg.min_size {
+        eprintln!("min size: {}", min);
+    }
+    if let Some(max) = arg.max_size {
+        eprintln!("max size: {}", max);
+    }
+    if let Some(desired) = arg.desired_capacity {
+        eprintln!("desired capacity: {}", desired);
+    }
+
+    // Confirmation prompt (unless --yes flag is used)
+    if !arg.yes {
+        let prompt = format!(
+            "WARNING: You are about to scale ASG {}. Continue?",
+            arg.name
+        );
+        if !Confirm::new()
+            .with_prompt(prompt)
+            .interact()
+            .unwrap_or(false)
+        {
+            eprintln!("Scaling cancelled.");
+            return Ok(());
+        }
+    }
+
+    // Perform the scaling operation
+    client
+        .update_auto_scaling_group()
+        .set_auto_scaling_group_name(Some(arg.name.to_string()))
+        .set_min_size(arg.min_size)
+        .set_max_size(arg.max_size)
+        .set_desired_capacity(arg.desired_capacity)
+        .send()
+        .await
+        .map_err(aws_err("scale ASG"))?;
+    eprintln!("Scaling operation completed successfully");
+
+    // Show ASG state after scaling
+    eprintln!("ASG State AFTER Scaling:");
+    match get_asg_details(&client, &arg.name, false).await {
+        Ok(asg) => {
+            println!("{}", serde_json::to_string_pretty(&asg).unwrap());
+        }
+        Err(error_msg) => {
+            eprintln!("Warning: Error getting ASG after scaling: {}", error_msg);
+        }
+    }
+    Ok(())
+}
+
+async fn detach(arg: AsgDetach, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    let response = client
+        .detach_instances()
+        .set_instance_ids(Some(arg.ids))
+        .set_auto_scaling_group_name(Some(arg.name))
+        .should_decrement_desired_capacity(!arg.replace)
+        .send()
+        .await
+        .map_err(|e| match aws_err("detach instances")(e) {
+            KnifeError::Aws {
+                op,
+                kind: AwsErrorKind::Validation,
+                detail,
+                source,
+                ..
+            } => KnifeError::Aws {
+                op,
+                kind: AwsErrorKind::Validation,
+                detail,
+                source,
+                hint: Some(
+                    "detaching would drop below the minimum size; try --replace to keep capacity",
+                ),
+            },
+            other => other,
+        })?;
+    let result = json!(
+        response
+        .activities()
+        .iter()
+        .map(|activity| {
+            json!({
+                "description": activity.description(),
+                "id": activity.activity_id(),
+                "cause": activity.cause(),
+                "time": format!("{:?} - {:?}",
+                    activity.start_time().map(|dt|{dt.to_string()}).unwrap_or("N/A".to_string()),
+                    activity.end_time().map(|dt|{dt.to_string()}).unwrap_or("N/A".to_string()),
+                ),
+                "status": activity.status_message()
+            })
+        })
+        .collect::<Vec<Value>>()
+    );
+    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+    Ok(())
+}
+
+async fn attach(arg: AsgAttach, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    client
+        .attach_instances()
+        .set_instance_ids(Some(arg.ids))
+        .set_auto_scaling_group_name(Some(arg.name))
+        .send()
+        .await
+        .map_err(aws_err("attach instances"))?;
+    eprintln!("done");
+    Ok(())
+}
+
 // Reusable function to get ASG details
-async fn get_asg_details(client: &Client, asg_name: &str, wide: bool) -> Result<Value, KnifeError> {
+async fn get_asg_details(client: &Client, asg_name: &str, long: bool) -> Result<Value, KnifeError> {
     if asg_name.is_empty() {
         return Err(KnifeError::InvalidInput("Invalid ASG name.".to_string()));
     }
@@ -79,7 +194,7 @@ async fn get_asg_details(client: &Client, asg_name: &str, wide: bool) -> Result<
         .await
         .map_err(aws_err("get ASG details"))?;
     if let Some(asg) = response.auto_scaling_groups().first() {
-        let asg_value = if wide { asg.long() } else { asg.short() };
+        let asg_value = if long { asg.long() } else { asg.short() };
         Ok(asg_value)
     } else {
         Err(KnifeError::NotFound {
@@ -295,145 +410,5 @@ impl AutoScalingGroupExt for AutoScalingGroup {
             };
             "https://console.aws.amazon.com/ec2/home#AutoScalingGroups:".to_string()
         })
-    }
-}
-
-impl ScaleArg {
-    async fn execute(
-        self,
-        name: String,
-        client: &Client,
-        opts: &GlobalOptions,
-    ) -> crate::error::Result<()> {
-        if name.is_empty() {
-            return Err("Error: Invalid ASG name.".into());
-        }
-
-        // Validate min/max size relationship
-        if let (Some(min), Some(max)) = (self.min_size, self.max_size)
-            && min > max
-        {
-            return Err(format!(
-                "Error: Min size ({}) cannot be greater than max size ({}).",
-                min, max
-            )
-            .into());
-        }
-
-        // Show ASG state before scaling
-        eprintln!("ASG State BEFORE Scaling:");
-        match get_asg_details(client, &name, opts.wide()).await {
-            Ok(asg) => {
-                println!("{}", serde_json::to_string_pretty(&asg).unwrap());
-            }
-            Err(error_msg) => {
-                return Err(format!("Error getting ASG: {}", error_msg).into());
-            }
-        }
-
-        // Show what we're about to change
-        eprintln!("Scaling to:");
-        if let Some(min) = self.min_size {
-            eprintln!("min size: {}", min);
-        }
-        if let Some(max) = self.max_size {
-            eprintln!("max size: {}", max);
-        }
-        if let Some(desired) = self.desired_capacity {
-            eprintln!("desired capacity: {}", desired);
-        }
-
-        // Confirmation prompt (unless --yes flag is used)
-        if !self.yes {
-            let prompt = format!("WARNING: You are about to scale ASG {}. Continue?", name);
-            if !Confirm::new()
-                .with_prompt(prompt)
-                .interact()
-                .unwrap_or(false)
-            {
-                eprintln!("Scaling cancelled.");
-                return Ok(());
-            }
-        }
-
-        // Perform the scaling operation
-        client
-            .update_auto_scaling_group()
-            .set_auto_scaling_group_name(Some(name.to_string()))
-            .set_min_size(self.min_size)
-            .set_max_size(self.max_size)
-            .set_desired_capacity(self.desired_capacity)
-            .send()
-            .await
-            .map_err(aws_err("scale ASG"))?;
-        eprintln!("Scaling operation completed successfully");
-
-        // Show ASG state after scaling
-        eprintln!("ASG State AFTER Scaling:");
-        match get_asg_details(client, &name, opts.wide()).await {
-            Ok(asg) => {
-                println!("{}", serde_json::to_string_pretty(&asg).unwrap());
-            }
-            Err(error_msg) => {
-                eprintln!("Warning: Error getting ASG after scaling: {}", error_msg);
-            }
-        }
-        Ok(())
-    }
-}
-
-impl DetachInstancesArg {
-    async fn execute(self, name: String, client: &Client) -> crate::error::Result<()> {
-        let response = client
-            .detach_instances()
-            .set_instance_ids(Some(self.ids))
-            .set_auto_scaling_group_name(Some(name))
-            .should_decrement_desired_capacity(!self.replace)
-            .send()
-            .await
-            .map_err(|e| match aws_err("detach instances")(e) {
-                KnifeError::Aws{op, kind: AwsErrorKind::Validation, detail, source, ..} => KnifeError::Aws {
-                    op,
-                    kind: AwsErrorKind::Validation,
-                    detail,
-                    source,
-                    hint: Some("detaching would drop below the minimum size; try --replace to keep capacity"),
-                   },
-                other => other,
-            })?;
-        let result = json!(
-                    response
-                        .activities()
-                        .iter()
-                        .map(|activity| {
-                            json!({
-                                "description": activity.description(),
-                                "id": activity.activity_id(),
-                                "cause": activity.cause(),
-                                "time": format!("{:?} - {:?}",
-                                    activity.start_time().map(|dt|{dt.to_string()}).unwrap_or("N/A".to_string()),
-                                    activity.end_time().map(|dt|{dt.to_string()}).unwrap_or("N/A".to_string()),
-                                ),
-                                "status": activity.status_message()
-                            })
-                        })
-                        .collect::<Vec<Value>>()
-                );
-        println!("{}", serde_json::to_string_pretty(&result).unwrap());
-        Ok(())
-    }
-}
-
-impl AttachInstancesArg {
-    async fn execute(self, name: String, client: &Client) -> crate::error::Result<()> {
-        client
-            .attach_instances()
-            .set_instance_ids(Some(self.ids))
-            .set_auto_scaling_group_name(Some(name))
-            .send()
-            .await
-            .map_err(aws_err("attach instances"))?;
-        eprintln!("done");
-        Ok(())
     }
 }

@@ -1,71 +1,23 @@
 use clap::{Args, Subcommand};
 
-/// Operate on an Auto Scaling group.
+/// Operate on Auto Scaling groups.
 #[derive(Debug, Args)]
 pub struct AwsAsgCommand {
-    /// Auto Scaling operation to execute.
     #[command(subcommand)]
-    pub command: AsgSubCommand,
-    /// Auto Scaling group name.
-    #[arg(long = "name", required = true)]
-    pub name: String,
+    pub command: AsgAction,
 }
 
 /// Auto Scaling operations.
 #[derive(Debug, Subcommand)]
-pub enum AsgSubCommand {
-    /// Get ASG configuration.
-    Get,
-    /// Scale an Auto Scaling group.
-    Scale(ScaleArg),
-    /// Detach instances from an Auto Scaling group.
-    DetachInstances(DetachInstancesArg),
+pub enum AsgAction {
+    /// Get an Auto Scaling group.
+    Get(AsgGet),
+    /// Set the capacity of an Auto Scaling group.
+    Scale(AsgScale),
     /// Attach instances to an Auto Scaling group.
-    AttachInstances(AttachInstancesArg),
-}
-
-/// Set the capacity of an Auto Scaling group.
-#[derive(Debug, Args)]
-pub struct ScaleArg {
-    /// Minimum group size.
-    #[arg(long = "min")]
-    pub min_size: Option<i32>,
-
-    /// Maximum group size.
-    #[arg(long = "max")]
-    pub max_size: Option<i32>,
-
-    /// Desired group capacity.
-    #[arg(long = "desired")]
-    pub desired_capacity: Option<i32>,
-
-    /// Skip confirmation prompt
-    #[arg(long)]
-    pub yes: bool,
-}
-
-/// Detach instances from an Auto Scaling group.
-#[derive(Debug, Args)]
-pub struct DetachInstancesArg {
-    /// One or more instance IDs to detach.
-    #[arg(long,  num_args = 1..)]
-    pub ids: Vec<String>,
-
-    /// Replace each detached instance to maintain group capacity.
-    #[arg(long)]
-    pub replace: bool,
-
-    /// Skip confirmation prompt
-    #[arg(long)]
-    pub yes: bool,
-}
-
-/// Attach instances to an Auto Scaling group.
-#[derive(Debug, Args)]
-pub struct AttachInstancesArg {
-    /// One or more instance IDs to attach.
-    #[arg(long,  num_args = 1..)]
-    pub ids: Vec<String>,
+    Attach(AsgAttach),
+    /// Detach instances from an Auto Scaling group.
+    Detach(AsgDetach),
 }
 
 /// Get an Auto Scaling group configuration.

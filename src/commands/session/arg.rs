@@ -2,7 +2,7 @@ use clap::{Args, Subcommand};
 
 /// Inspect knife-pinned AWS sessions.
 ///
-/// A "session" is a shell spawned by `knife aws login` with an alias'
+/// A "session" is a shell spawned by `knife login` with an alias'
 /// AWS config, profile, region and kubeconfig pinned. Plain sessions live in
 /// the pane that started them. Sessions started with `--hc` are backed by a
 /// herdr-core terminal and can be reattached from another pane with

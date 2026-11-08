@@ -5,7 +5,7 @@ use aws_sdk_sts::{Client, meta::PKG_VERSION};
 use serde_json::json;
 
 impl AwsWhoAmICommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
+    pub async fn execute(self, opts: &GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
 
         let response = client

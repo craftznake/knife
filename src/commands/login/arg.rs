@@ -1,11 +1,11 @@
 use clap::Args;
 
 #[derive(Debug, Args, Default)]
-pub struct AwsLoginCommand {
+pub struct LoginCommand {
     /// Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg).
     #[arg(long, short = 'a', value_name = "ALIAS")]
     pub alias: Option<String>,
-    /// Alias as a positional argument (e.g. `knife aws login grab-stg`).
+    /// Alias as a positional argument (e.g. `knife login grab-stg`).
     #[arg(value_name = "ALIAS", conflicts_with = "alias")]
     pub alias_positional: Option<String>,
     /// Profile name inside the alias config (if not provided, shows selection)

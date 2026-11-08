@@ -1,7 +1,7 @@
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    elb::arg::{AwsElbCommand, ElbSubCommand, GetArg, GetListenersArg, GetRulesArg},
+    elb::arg::{AwsElbCommand, ElbAction, ElbGet, ElbListenerGet, ElbRulesGet},
 };
 use crate::error::Result;
 use aws_sdk_elasticloadbalancingv2::{
@@ -13,46 +13,43 @@ use aws_sdk_elasticloadbalancingv2::{
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-impl AwsElbCommand {
-    pub async fn execute(self, opts: GlobalOptions) -> Result<()> {
-        let client = Client::new(&opts.sdk_config);
-        match self.command {
-            ElbSubCommand::Get(args) => args.execute(&client, opts).await,
-            ElbSubCommand::GetRules(args) => args.execute(&client, opts).await,
-            ElbSubCommand::GetListeners(args) => args.execute(&client, opts).await,
-        }
+pub async fn run(cmd: AwsElbCommand, opts: &GlobalOptions) -> Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    match cmd.command {
+        ElbAction::Get(a) => get(a, &client, opts).await,
+        ElbAction::Listeners(a) => listeners(a, &client, opts).await,
+        ElbAction::Rules(a) => rules(a, &client, opts).await,
     }
 }
 
-impl GetArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
-        tracing::debug!("Searching for ELB...");
+async fn get(arg: ElbGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+    tracing::debug!("Searching for ELB...");
+    let name = arg.name.unwrap_or_default();
 
-        let matched_lbs = if !self.fuzzy {
-            // For exact search, use the original name (case-sensitive)
-            exact_search(client, self.name).await?
-        } else {
-            // For fuzzy search, use lowercase for case-insensitive matching
-            fuzzy_search(client, self.name.to_lowercase(), self.num).await?
-        };
+    let matched_lbs = if arg.exact {
+        // For exact search, use the original name (case-sensitive)
+        exact_search(client, name).await?
+    } else {
+        // For fuzzy search, use lowercase for case-insensitive matching
+        fuzzy_search(client, name.to_lowercase(), arg.limit).await?
+    };
 
-        tracing::debug!("Found {} matching load balancer(s)", matched_lbs.len());
+    tracing::debug!("Found {} matching load balancer(s)", matched_lbs.len());
 
-        let lb_data: Vec<Value> = matched_lbs
-            .iter()
-            .map(|lb| if opts.wide() { lb.long() } else { lb.short() })
-            .collect();
+    let lb_data: Vec<Value> = matched_lbs
+        .iter()
+        .map(|lb| if opts.long() { lb.long() } else { lb.short() })
+        .collect();
 
-        println!(
-            "{}",
-            crate::commands::aws::resource::output::render(
-                &serde_json::to_value(&lb_data)?,
-                opts.output_format,
-                crate::commands::aws::resource::output::ResourceKind::Elb,
-            )?
-        );
-        Ok(())
-    }
+    println!(
+        "{}",
+        crate::commands::aws::resource::output::render(
+            &serde_json::to_value(&lb_data)?,
+            opts.output_format,
+            crate::commands::aws::resource::output::ResourceKind::Elb,
+        )?
+    );
+    Ok(())
 }
 
 // exact_search performs search with exact name
@@ -192,12 +189,12 @@ impl LoadBalancerExt for LoadBalancer {
     }
 }
 
-impl GetRulesArg {
-    pub async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
+async fn rules(arg: ElbRulesGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+    {
         // Fetch all rules from the listener
         let rules = client
             .describe_rules()
-            .set_listener_arn(Some(self.listener_arn.clone()))
+            .set_listener_arn(Some(arg.arn.clone()))
             .send()
             .await
             .map_err(aws_err("describe rules for listener"))?
@@ -205,7 +202,7 @@ impl GetRulesArg {
             .to_vec();
 
         if rules.is_empty() {
-            tracing::debug!("No rules found for listener: {}", self.listener_arn);
+            tracing::debug!("No rules found for listener: {}", arg.arn);
             println!("[]");
             return Ok(());
         }
@@ -216,12 +213,12 @@ impl GetRulesArg {
             .filter_map(|rule| rule.rule_arn().map(|s| s.to_string()))
             .collect();
 
-        // Fetch tags for all rules only if we are showing wide output (-o wide) or we have the tag_filters
+        // Fetch tags for all rules only if we are showing wide output (not -o table) or we have the tag_filters
         let rule_tags = if rule_arns.is_empty() {
             tracing::debug!("Warning: No valid rule ARNs found");
 
             Some(HashMap::new())
-        } else if opts.wide() || self.tag.is_some() {
+        } else if opts.long() || !arg.selector.is_empty() {
             match fetch_rule_tags(client, &rule_arns).await {
                 Ok(tags) => Some(tags),
                 Err(err) => {
@@ -233,9 +230,8 @@ impl GetRulesArg {
         };
 
         // Filter rules by tags if specified
-        let filtered_rules = if let Some(tag_filters) = &self.tag {
-            // Parse tag filters into key-value pairs
-            let required_tags = parse_tag_filters(tag_filters);
+        let filtered_rules = if !arg.selector.is_empty() {
+            let required_tags: HashMap<String, String> = arg.selector.iter().cloned().collect();
 
             tracing::debug!("Filtering rules with tags: {:?}", required_tags);
 
@@ -263,7 +259,7 @@ impl GetRulesArg {
         };
 
         // Apply limit if specified
-        let final_rules: Vec<Rule> = match self.num {
+        let final_rules: Vec<Rule> = match arg.limit {
             Some(limit) => filtered_rules.into_iter().take(limit as usize).collect(),
             None => filtered_rules,
         };
@@ -271,7 +267,7 @@ impl GetRulesArg {
         tracing::debug!("Found {} matching rule(s)", final_rules.len());
 
         // Format output with tags
-        let rule_data: Vec<Value> = if opts.wide() {
+        let rule_data: Vec<Value> = if opts.long() {
             final_rules
                 .iter()
                 .map(|rule| {
@@ -300,19 +296,6 @@ impl GetRulesArg {
         );
         Ok(())
     }
-}
-
-// Parse tag filters from command line arguments
-// Input: ["key1", "value1", "key2", "value2"]
-// Output: HashMap { "key1" => "value1", "key2" => "value2" }
-fn parse_tag_filters(tag_filters: &[String]) -> HashMap<String, String> {
-    let mut tags = HashMap::new();
-    for chunk in tag_filters.chunks(2) {
-        if chunk.len() == 2 {
-            tags.insert(chunk[0].clone(), chunk[1].clone());
-        }
-    }
-    tags
 }
 
 // Fetch tags for multiple rule ARNs and return a map of ARN -> tags
@@ -511,11 +494,11 @@ impl ActionExt for Action {
         }
     }
 }
-impl GetListenersArg {
-    async fn execute(self, client: &Client, opts: GlobalOptions) -> Result<()> {
+async fn listeners(arg: ElbListenerGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+    {
         let response = client
             .describe_listeners()
-            .set_load_balancer_arn(Some(self.loadbalancer_arn))
+            .set_load_balancer_arn(Some(arg.arn))
             .send()
             .await
             .map_err(aws_err("get listener"))?;
@@ -523,7 +506,7 @@ impl GetListenersArg {
             Some(listeners) => {
                 let listener_data: Vec<Value> = listeners
                     .iter()
-                    .map(|l| if opts.wide() { l.long() } else { l.short() })
+                    .map(|l| if opts.long() { l.long() } else { l.short() })
                     .collect();
 
                 println!(

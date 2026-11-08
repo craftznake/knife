@@ -39,6 +39,8 @@ pub async fn run() -> std::process::ExitCode {
         Command::Alias(c) => commands::alias::run(c),
         Command::Kube(c) => commands::kube::run(c),
         Command::Session(c) => commands::session::run(c),
+        Command::Login(c) => c.execute().await,
+        Command::Logout(c) => c.execute().await,
     };
 
     match result {

@@ -3,20 +3,15 @@ use clap::{Args, Subcommand};
 /// Operate on Route 53 resources.
 #[derive(Debug, Args)]
 pub struct AwsRoute53Command {
-    /// Route 53 operation to execute.
     #[command(subcommand)]
-    pub command: Route53SubCommand,
+    pub command: Route53Action,
 }
 
 /// Route 53 operations.
 #[derive(Debug, Subcommand)]
-pub enum Route53SubCommand {
+pub enum Route53Action {
     /// Get DNS records for a domain.
-    Get {
-        /// Domain name to look up.
-        #[arg(value_name = "DOMAIN")]
-        domain: String,
-    },
+    Get(Route53Get),
 }
 
 /// Get records for a Route 53 domain.

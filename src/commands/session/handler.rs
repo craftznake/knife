@@ -40,7 +40,7 @@ pub fn run(cmd: SessionCommand) -> Result<()> {
                 .collect();
             if candidates.is_empty() {
                 return Err(
-                    "No hc-backed knife sessions. Start one with `knife aws login --hc <alias>`."
+                    "No hc-backed knife sessions. Start one with `knife login --hc <alias>`."
                         .into(),
                 );
             }
@@ -160,7 +160,7 @@ fn pick(candidates: &[&Session]) -> Result<String> {
 
 fn render(sessions: &[Session]) -> String {
     if sessions.is_empty() {
-        return "No live knife sessions. Start one with `knife aws login`.".to_string();
+        return "No live knife sessions. Start one with `knife login`.".to_string();
     }
 
     let current = sessions::current_id();

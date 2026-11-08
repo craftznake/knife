@@ -1,20 +1,9 @@
-use clap::{Args, Subcommand};
+use clap::Args;
 
+/// Open the AWS web console for an SSO profile.
 #[derive(Debug, Args)]
 pub struct AwsConsoleCommand {
-    #[command(subcommand)]
-    pub command: ConsoleSubCommand,
-}
-
-#[derive(Debug, Subcommand)]
-pub enum ConsoleSubCommand {
-    /// redirect to the console login page
-    Login(Login),
-}
-
-#[derive(Debug, Args)]
-pub struct Login {
-    // Profile name (if not provided, will show derrived the current logged profile)
+    /// Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
     #[arg(long)]
     pub profile: Option<String>,
 }

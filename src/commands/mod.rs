@@ -4,6 +4,8 @@ pub mod base64;
 pub mod echo;
 pub mod jwt;
 pub mod kube;
+pub mod login;
+pub mod logout;
 pub mod session;
 pub mod utils;
 
@@ -13,4 +15,6 @@ pub use base64::arg::Base64Command;
 pub use echo::arg::EchoCommand;
 pub use jwt::arg::JwtCommand;
 pub use kube::arg::KubeCommand;
+pub use login::arg::LoginCommand;
+pub use logout::arg::LogoutCommand;
 pub use session::arg::SessionCommand;

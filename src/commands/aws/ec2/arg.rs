@@ -1,5 +1,23 @@
 use crate::error::KnifeError;
-use clap::Args;
+use clap::{Args, Subcommand};
+
+/// Operate on EC2 instances.
+#[derive(Debug, Args)]
+pub struct AwsEc2Command {
+    #[command(subcommand)]
+    pub command: Ec2Action,
+}
+
+/// EC2 instance operations.
+#[derive(Debug, Subcommand)]
+pub enum Ec2Action {
+    /// Find EC2 instances by identifier or filters.
+    Get(Ec2Get),
+    /// Describe one EC2 instance.
+    Describe(Ec2Describe),
+    /// Terminate an EC2 instance (stop, then terminate).
+    Terminate(Ec2Terminate),
+}
 
 /// Validated EC2 search, built from [`Ec2Get`].
 #[derive(Clone, Debug)]
@@ -91,10 +109,10 @@ pub struct Ec2Describe {
     pub id: String,
 }
 
-/// Delete an EC2 instance.
+/// Terminate an EC2 instance.
 #[derive(Debug, Args)]
-pub struct Ec2Delete {
-    /// Instance ID to delete.
+pub struct Ec2Terminate {
+    /// Instance ID to terminate.
     #[arg(value_name = "ID")]
     pub id: String,
     /// Skip the confirmation prompt.

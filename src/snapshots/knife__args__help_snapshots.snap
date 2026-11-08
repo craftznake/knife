@@ -1,6 +1,6 @@
 ---
 source: src/args.rs
-assertion_line: 153
+assertion_line: 157
 expression: out
 ---
 ===== knife
@@ -14,6 +14,8 @@ Commands:
   alias       Alias command - inspect and register AWS/kubeconfig aliases
   kube        Kube command - inspect and switch the active kubeconfig context
   session     Session command - inspect knife-pinned AWS sessions
+  login       Log in with an AWS SSO profile and pin it (plus its kube context) to a shell
+  logout      Log out of the current AWS SSO session
   completion  Generate shell completion scripts
   help        Print this message or the help of the given subcommand(s)
 
@@ -129,14 +131,14 @@ Options:
       --jti <JWT_ID>
           The JWT ID of the token
 
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
   -n, --nbf <NOT_BEFORE>
           The time the JWT should become valid Supports: Unix timestamps, RFC3339 (2025-09-28T18:27:21Z), ISO dates, duration (+1h, 30m)
 
       --no-iat
           Prevent an iat claim from being automatically added
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
       --out-file <OUTPUT_PATH>
           The path of the file to write the result to
@@ -226,26 +228,27 @@ AWS command - works with aws components
 Usage: aws [OPTIONS] <COMMAND>
 
 Commands:
-  get       Read an AWS resource
-  describe  Describe an AWS resource
-  delete    Delete an AWS resource
-  scale     Scale an Auto Scaling group
-  attach    Attach instances to an Auto Scaling group
-  detach    Detach instances from an Auto Scaling group
-  eks       Work with EKS resources
-  whoami    Describe the currently authenticated user
-  ssm       Start an AWS Systems Manager session
-  login     Log in to AWS with an SSO profile
-  logout    Log out of the current SSO session
-  console   Open the AWS web console
-  help      Print this message or the help of the given subcommand(s)
+  ec2      EC2 instances
+  elb      Elastic Load Balancing
+  asg      Auto Scaling groups
+  route53  Route 53 DNS records
+  eks      EKS clusters
+  ssm      Systems Manager sessions
+  whoami   Describe the currently authenticated user
+  console  Open the AWS web console
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -257,28 +260,30 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws get
-Read an AWS resource
+===== knife aws ec2
+EC2 instances
 
-Usage: get [OPTIONS] <COMMAND>
+Usage: ec2 [OPTIONS] <COMMAND>
 
 Commands:
-  ec2            Find EC2 instances
-  elb            Find load balancers
-  elb-listeners  List load balancer listeners
-  elb-rules      List listener rules
-  asg            Get an Auto Scaling group
-  route53        Get Route 53 records
-  help           Print this message or the help of the given subcommand(s)
+  get        Find EC2 instances by identifier or filters
+  describe   Describe one EC2 instance
+  terminate  Terminate an EC2 instance (stop, then terminate)
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -290,12 +295,12 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws get ec2
-Find EC2 instances
+===== knife aws ec2 get
+Find EC2 instances by identifier or filters
 
-Usage: ec2 [OPTIONS] [IDENTIFIER]
+Usage: get [OPTIONS] [IDENTIFIER]
 
 Arguments:
   [IDENTIFIER]
@@ -304,9 +309,14 @@ Arguments:
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
       --selector <SELECTOR>...
           Filter by comma-separated KEY=VALUE selectors
@@ -330,201 +340,12 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws get elb
-Find load balancers
+===== knife aws ec2 describe
+Describe one EC2 instance
 
-Usage: elb [OPTIONS] [NAME]
-
-Arguments:
-  [NAME]
-          Load balancer name to search for
-
-Options:
-      --limit <LIMIT>
-          Maximum number of results
-
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-      --exact
-          Match the name exactly
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws get elb-listeners
-List load balancer listeners
-
-Usage: elb-listeners [OPTIONS] <LOAD-BALANCER-ARN>
-
-Arguments:
-  <LOAD-BALANCER-ARN>
-          Load balancer ARN
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws get elb-rules
-List listener rules
-
-Usage: elb-rules [OPTIONS] <LISTENER-ARN>
-
-Arguments:
-  <LISTENER-ARN>
-          Listener ARN
-
-Options:
-  -l, --selector <SELECTOR>...
-          Filter rules with comma-separated KEY=VALUE selectors
-
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-      --limit <LIMIT>
-          Maximum number of results
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws get asg
-Get an Auto Scaling group
-
-Usage: asg [OPTIONS] <NAME>
-
-Arguments:
-  <NAME>
-          Auto Scaling group name
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws get route53
-Get Route 53 records
-
-Usage: route53 [OPTIONS] <DOMAIN>
-
-Arguments:
-  <DOMAIN>
-          Domain name to look up
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws get help
-Print this message or the help of the given subcommand(s)
-
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
-
-===== knife aws describe
-Describe an AWS resource
-
-Usage: describe [OPTIONS] <COMMAND>
-
-Commands:
-  ec2   Describe an EC2 instance
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws describe ec2
-Describe an EC2 instance
-
-Usage: ec2 [OPTIONS] <ID>
+Usage: describe [OPTIONS] <ID>
 
 Arguments:
   <ID>
@@ -533,9 +354,14 @@ Arguments:
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -547,60 +373,28 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws describe help
-Print this message or the help of the given subcommand(s)
+===== knife aws ec2 terminate
+Terminate an EC2 instance (stop, then terminate)
 
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
-
-===== knife aws delete
-Delete an AWS resource
-
-Usage: delete [OPTIONS] <COMMAND>
-
-Commands:
-  ec2   Delete an EC2 instance
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws delete ec2
-Delete an EC2 instance
-
-Usage: ec2 [OPTIONS] <ID>
+Usage: terminate [OPTIONS] <ID>
 
 Arguments:
   <ID>
-          Instance ID to delete
+          Instance ID to terminate
 
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
       --yes
           Skip the confirmation prompt
@@ -615,9 +409,9 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws delete help
+===== knife aws ec2 help
 Print this message or the help of the given subcommand(s)
 
 Usage: help [COMMAND]...
@@ -626,21 +420,28 @@ Arguments:
   [COMMAND]...
           Print help for the subcommand(s)
 
-===== knife aws scale
-Scale an Auto Scaling group
+===== knife aws elb
+Elastic Load Balancing
 
-Usage: scale [OPTIONS] <COMMAND>
+Usage: elb [OPTIONS] <COMMAND>
 
 Commands:
-  asg   Scale an Auto Scaling group
-  help  Print this message or the help of the given subcommand(s)
+  get        Find load balancers by name
+  listeners  List the listeners of a load balancer
+  rules      List the rules of a listener
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -652,12 +453,201 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws scale asg
-Scale an Auto Scaling group
+===== knife aws elb get
+Find load balancers by name
 
-Usage: asg [OPTIONS] <NAME>
+Usage: get [OPTIONS] [NAME]
+
+Arguments:
+  [NAME]
+          Load balancer name to search for
+
+Options:
+      --limit <LIMIT>
+          Maximum number of results
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+      --exact
+          Match the name exactly
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws elb listeners
+List the listeners of a load balancer
+
+Usage: listeners [OPTIONS] <LOAD-BALANCER-ARN>
+
+Arguments:
+  <LOAD-BALANCER-ARN>
+          Load balancer ARN
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws elb rules
+List the rules of a listener
+
+Usage: rules [OPTIONS] <LISTENER-ARN>
+
+Arguments:
+  <LISTENER-ARN>
+          Listener ARN
+
+Options:
+  -l, --selector <SELECTOR>...
+          Filter rules with comma-separated KEY=VALUE selectors
+
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+      --limit <LIMIT>
+          Maximum number of results
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws elb help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws asg
+Auto Scaling groups
+
+Usage: asg [OPTIONS] <COMMAND>
+
+Commands:
+  get     Get an Auto Scaling group
+  scale   Set the capacity of an Auto Scaling group
+  attach  Attach instances to an Auto Scaling group
+  detach  Detach instances from an Auto Scaling group
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws asg get
+Get an Auto Scaling group
+
+Usage: get [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          Auto Scaling group name
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws asg scale
+Set the capacity of an Auto Scaling group
+
+Usage: scale [OPTIONS] <NAME>
 
 Arguments:
   <NAME>
@@ -669,9 +659,14 @@ Options:
 
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
       --max <MAX_SIZE>
           Maximum group size
@@ -692,49 +687,12 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws scale help
-Print this message or the help of the given subcommand(s)
-
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
-
-===== knife aws attach
+===== knife aws asg attach
 Attach instances to an Auto Scaling group
 
-Usage: attach [OPTIONS] <COMMAND>
-
-Commands:
-  asg   Attach instances to an Auto Scaling group
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws attach asg
-Attach instances to an Auto Scaling group
-
-Usage: asg [OPTIONS] <NAME> <INSTANCE-ID>...
+Usage: attach [OPTIONS] <NAME> <INSTANCE-ID>...
 
 Arguments:
   <NAME>
@@ -746,9 +704,14 @@ Arguments:
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -760,49 +723,12 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws attach help
-Print this message or the help of the given subcommand(s)
-
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
-
-===== knife aws detach
+===== knife aws asg detach
 Detach instances from an Auto Scaling group
 
-Usage: detach [OPTIONS] <COMMAND>
-
-Commands:
-  asg   Detach instances from an Auto Scaling group
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws detach asg
-Detach instances from an Auto Scaling group
-
-Usage: asg [OPTIONS] <NAME> <INSTANCE-ID>...
+Usage: detach [OPTIONS] <NAME> <INSTANCE-ID>...
 
 Arguments:
   <NAME>
@@ -814,9 +740,14 @@ Arguments:
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
       --replace
           Replace each detached instance to maintain group capacity
@@ -834,9 +765,84 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws detach help
+===== knife aws asg help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
+===== knife aws route53
+Route 53 DNS records
+
+Usage: route53 [OPTIONS] <COMMAND>
+
+Commands:
+  get   Get DNS records for a domain
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws route53 get
+Get DNS records for a domain
+
+Usage: get [OPTIONS] <DOMAIN>
+
+Arguments:
+  <DOMAIN>
+          Domain name to look up
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws route53 help
 Print this message or the help of the given subcommand(s)
 
 Usage: help [COMMAND]...
@@ -846,37 +852,9 @@ Arguments:
           Print help for the subcommand(s)
 
 ===== knife aws eks
-Work with EKS resources
+EKS clusters
 
 Usage: eks [OPTIONS] <COMMAND>
-
-Commands:
-  get   Read an EKS resource
-  help  Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws eks get
-Read an EKS resource
-
-Usage: get [OPTIONS] <COMMAND>
 
 Commands:
   clusters  List EKS cluster names
@@ -885,9 +863,14 @@ Commands:
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -899,9 +882,9 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws eks get clusters
+===== knife aws eks clusters
 List EKS cluster names
 
 Usage: clusters [OPTIONS]
@@ -909,9 +892,14 @@ Usage: clusters [OPTIONS]
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -923,9 +911,9 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
-===== knife aws eks get help
+===== knife aws eks help
 Print this message or the help of the given subcommand(s)
 
 Usage: help [COMMAND]...
@@ -934,7 +922,73 @@ Arguments:
   [COMMAND]...
           Print help for the subcommand(s)
 
-===== knife aws eks help
+===== knife aws ssm
+Systems Manager sessions
+
+Usage: ssm [OPTIONS] <COMMAND>
+
+Commands:
+  start  Start an SSM session
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws ssm start
+Start an SSM session
+
+Usage: start [OPTIONS] <INSTANCE-ID>
+
+Arguments:
+  <INSTANCE-ID>
+          Instance ID to start a session with
+
+Options:
+  -o, --output <OUTPUT_FORMAT>
+          Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
+          
+          [default: json]
+
+  -r, --region <REGION>
+          AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+===== knife aws ssm help
 Print this message or the help of the given subcommand(s)
 
 Usage: help [COMMAND]...
@@ -951,9 +1005,14 @@ Usage: whoami [OPTIONS]
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -965,182 +1024,27 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
-
-===== knife aws ssm
-Start an AWS Systems Manager session
-
-Usage: ssm [OPTIONS] <COMMAND>
-
-Commands:
-  start  Start an SSM session
-  help   Print this message or the help of the given subcommand(s)
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws ssm start
-Start an SSM session
-
-Usage: start [OPTIONS] <INSTANCE-ID>
-
-Arguments:
-  <INSTANCE-ID>
-          Instance ID to start a session with
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws ssm help
-Print this message or the help of the given subcommand(s)
-
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
-
-===== knife aws login
-Log in to AWS with an SSO profile
-
-Usage: login [OPTIONS] [ALIAS]
-
-Arguments:
-  [ALIAS]
-          Alias as a positional argument (e.g. `knife aws login grab-stg`)
-
-Options:
-  -a, --alias <ALIAS>
-          Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg)
-
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-      --profile <PROFILE>
-          Profile name inside the alias config (if not provided, shows selection)
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-      --context <CONTEXT>
-          Kubernetes context to pin from the alias kubeconfig
-
-      --no-shell
-          Print the pinned environment as JSON instead of spawning a shell
-
-      --shell <PATH>
-          Shell to spawn (defaults to $SHELL)
-
-      --hc
-          Run the pinned shell in a persistent hc terminal and attach to it
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws logout
-Log out of the current SSO session
-
-Usage: logout [OPTIONS]
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
-
-      --profile <PROFILE>
-          Profile name (if not provided, will logout all profile)
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
 ===== knife aws console
 Open the AWS web console
 
-Usage: console [OPTIONS] <COMMAND>
-
-Commands:
-  login  redirect to the console login page
-  help   Print this message or the help of the given subcommand(s)
+Usage: console [OPTIONS]
 
 Options:
   -o, --output <OUTPUT_FORMAT>
           Output format for AWS resource operations
+
+          Possible values:
+          - json:  Every field, as JSON
+          - yaml:  Every field, as YAML
+          - table: A table with the default columns
+          - wide:  A table with extra columns
           
           [default: json]
-          [possible values: json, yaml, table, wide]
-
-  -r, --region <REGION>
-          AWS region context for AWS service operations
-
-  -p, --profile <PROFILE>
-          AWS profile used for authentication
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife aws console login
-redirect to the console login page
-
-Usage: login [OPTIONS]
-
-Options:
-  -o, --output <OUTPUT_FORMAT>
-          Output format for AWS resource operations
-          
-          [default: json]
-          [possible values: json, yaml, table, wide]
 
       --profile <PROFILE>
-          
+          Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -1149,16 +1053,7 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
-
-===== knife aws console help
-Print this message or the help of the given subcommand(s)
-
-Usage: help [COMMAND]...
-
-Arguments:
-  [COMMAND]...
-          Print help for the subcommand(s)
+          Print help (see a summary with '-h')
 
 ===== knife aws help
 Print this message or the help of the given subcommand(s)
@@ -1430,6 +1325,55 @@ Usage: help [COMMAND]...
 Arguments:
   [COMMAND]...
           Print help for the subcommand(s)
+
+===== knife login
+Log in with an AWS SSO profile and pin it (plus its kube context) to a shell
+
+Usage: login [OPTIONS] [ALIAS]
+
+Arguments:
+  [ALIAS]
+          Alias as a positional argument (e.g. `knife login grab-stg`)
+
+Options:
+  -a, --alias <ALIAS>
+          Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg)
+
+      --profile <PROFILE>
+          Profile name inside the alias config (if not provided, shows selection)
+
+      --context <CONTEXT>
+          Kubernetes context to pin from the alias kubeconfig
+
+      --no-shell
+          Print the pinned environment as JSON instead of spawning a shell
+
+      --shell <PATH>
+          Shell to spawn (defaults to $SHELL)
+
+      --hc
+          Run the pinned shell in a persistent hc terminal and attach to it
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
+
+===== knife logout
+Log out of the current AWS SSO session
+
+Usage: logout [OPTIONS]
+
+Options:
+      --profile <PROFILE>
+          Profile name (if not provided, will logout all profile)
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
 
 ===== knife completion
 Generate shell completion scripts

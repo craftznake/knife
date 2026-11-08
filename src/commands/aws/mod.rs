@@ -9,8 +9,6 @@ pub mod console;
 pub mod ec2;
 pub mod eks;
 pub mod elb;
-pub mod login;
-pub mod logout;
 pub mod resource;
 pub mod route53;
 pub mod ssm;

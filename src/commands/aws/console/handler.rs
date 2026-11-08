@@ -1,21 +1,13 @@
 use dialoguer::FuzzySelect;
 
 use crate::aws_profiles::get_sso_profiles;
-use crate::commands::aws::console::arg::{AwsConsoleCommand, ConsoleSubCommand, Login};
+use crate::commands::aws::console::arg::AwsConsoleCommand;
 use crate::error::KnifeError;
 
 impl AwsConsoleCommand {
     pub async fn execute(self) -> crate::error::Result<()> {
-        match self.command {
-            ConsoleSubCommand::Login(args) => args.execute().await,
-        }
-    }
-}
-
-impl Login {
-    async fn execute(self) -> crate::error::Result<()> {
         // Same resolution as the rest of knife: --profile, then the profile
-        // pinned by `knife aws login` in this shell.
+        // pinned by `knife login` in this shell.
         let profile: Option<String> = self.profile.or_else(|| std::env::var("AWS_PROFILE").ok());
 
         let mut profiles = get_sso_profiles()?;

@@ -66,14 +66,14 @@ AWS cache while profiles are written into the alias file.
 
 ### Pinned sessions
 
-`knife aws login` authenticates an SSO profile and pins the whole alias context
+`knife login` authenticates an SSO profile and pins the whole alias context
 to the current pane by spawning a shell (aws-vault style):
 
 ```bash
-knife aws login                                  # pick alias, then profile
-knife aws login grab-stg                         # pick profile within alias
-knife aws login --alias grab-stg --profile grab-stg-mesh
-knife aws login grab-stg --context <kube-context> # pin a non-default context
+knife login                                  # pick alias, then profile
+knife login grab-stg                         # pick profile within alias
+knife login --alias grab-stg --profile grab-stg-mesh
+knife login grab-stg --context <kube-context> # pin a non-default context
 ```
 
 What it does:
@@ -116,9 +116,9 @@ Non-interactive use stays scriptable: when stdin is not a TTY (or with
 instead of execing a shell.
 
 ```bash
-knife aws login --alias grab-stg --no-shell
-knife aws login --profile grab-stg-mesh --no-shell
-knife aws login --alias grab-stg --shell zsh
+knife login --alias grab-stg --no-shell
+knife login --profile grab-stg-mesh --no-shell
+knife login --alias grab-stg --shell zsh
 knife session ls                            # live pinned sessions
 knife session ls --json                     # machine-readable
 ```
@@ -130,7 +130,7 @@ in the current pane. `hc` (herdr-core) is optional; knife only calls it when
 you ask for an hc-backed session.
 
 ```bash
-knife aws login grab-stg --profile grab-stg-mesh --hc
+knife login grab-stg --profile grab-stg-mesh --hc
 # Ctrl+\ detaches; the shell keeps running.
 
 knife session switch              # fuzzy picker over live hc sessions

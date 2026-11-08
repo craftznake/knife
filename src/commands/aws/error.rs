@@ -39,7 +39,7 @@ pub fn classify(code: Option<&str>) -> AwsErrorKind {
 }
 pub fn default_hint(kind: AwsErrorKind) -> Option<&'static str> {
     match kind {
-        AwsErrorKind::Auth => Some("credentials may have expired; run `knife aws login`"),
+        AwsErrorKind::Auth => Some("credentials may have expired; run `knife login`"),
         AwsErrorKind::Permission => Some("your role lacks the IAM permission for this call"),
         AwsErrorKind::Throttled => Some("AWS is rate limiting; retry in a moment"),
         _ => None,

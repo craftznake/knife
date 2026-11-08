@@ -1,108 +1,82 @@
-use aws_config::{BehaviorVersion, Region, SdkConfig};
-
 use crate::{
     commands::{
         AwsCommand,
         aws::{
             arg::{AwsSubCommand, GlobalOptions},
+            asg::{self, arg::AsgAction},
             ec2,
-            resource::arg::{GetKind, GetResource},
+            ec2::arg::Ec2Action,
+            eks,
+            elb::{self, arg::ElbAction},
+            route53::{self, arg::Route53Action},
         },
     },
     error::Result,
 };
+use aws_config::{BehaviorVersion, Region, SdkConfig};
 
 pub async fn run(cmd: AwsCommand) -> Result<()> {
-    let command_args = cmd;
-    let (_requested_profile, resource, identifier, is_read) = recent_target(&command_args);
     let AwsCommand {
-        region, profile, ..
-    } = command_args;
+        output_format,
+        region,
+        profile,
+        command,
+    } = cmd;
+    let recent = recent_target(&command);
 
-    // Some commands don't need to load AWS config, just execute them directly
-    let output_format = command_args.output_format;
-
-    let command = command_args.command;
-    match command {
-        AwsSubCommand::Login(login_cmd) => {
-            // SSO login doesn't require credentials; it may also `exec` a
-            // pinned shell, in which case this never returns.
-            login_cmd.execute().await
-        }
-        cmd => {
-            let sdk_config = load_sdk_config(&region, &profile).await?;
-            let opts = GlobalOptions {
-                sdk_config: sdk_config.clone(),
-                output_format,
-            };
-
-            // Note: SSO command is handled above before credential loading
-            match cmd {
-                AwsSubCommand::Get(g) => get(g, &opts).await?,
-                _ => todo!("not implemented yet"),
-            };
-            if let (Some(resource), Some(identifier)) = (resource, identifier) {
-                let active_profile = _requested_profile
-                    .or_else(|| profile.clone())
-                    .or_else(|| std::env::var("AWS_PROFILE").ok())
-                    .unwrap_or_else(|| "default".to_string());
-                if is_read && let Some(account_id) = account_id(&sdk_config).await {
-                    crate::recents::record(&active_profile, &account_id, resource, &identifier);
-                }
-            }
-            Ok(())
-        }
-    }
-}
-
-async fn get(arg: GetResource, opts: &GlobalOptions) -> Result<()> {
-    match arg.resource {
-        GetKind::Ec2(a) => ec2::get(a, opts).await,
-        _ => todo!("not implemented yet"),
-    }
-}
-
-fn recent_target(
-    command: &AwsCommand,
-) -> (Option<String>, Option<&'static str>, Option<String>, bool) {
-    use crate::commands::aws::{arg::AwsSubCommand, resource::arg::GetKind};
-    let profile = command.profile.clone();
-    let target = match &command.command {
-        AwsSubCommand::Get(get) => match &get.resource {
-            GetKind::Ec2(args) => args.identifier.as_deref().map(|id| ("ec2", id)),
-            GetKind::Elb(args) => args.name.as_deref().map(|name| ("elb", name)),
-            GetKind::ElbListener(args) => Some(("elb-listeners", args.arn.as_str())),
-            GetKind::ElbRule(args) => Some(("elb-rules", args.arn.as_str())),
-            GetKind::Asg(args) => Some(("asg", args.name.as_str())),
-            GetKind::Route53(args) => Some(("route53", args.domain.as_str())),
-        },
-        AwsSubCommand::Scale(args) => match &args.resource {
-            crate::commands::aws::resource::arg::ScaleKind::Asg(args) => {
-                Some(("asg", args.name.as_str()))
-            }
-        },
-        AwsSubCommand::Attach(args) => match &args.resource {
-            crate::commands::aws::resource::arg::AttachKind::Asg(args) => {
-                Some(("asg", args.name.as_str()))
-            }
-        },
-        AwsSubCommand::Detach(args) => match &args.resource {
-            crate::commands::aws::resource::arg::DetachKind::Asg(args) => {
-                Some(("asg", args.name.as_str()))
-            }
-        },
-        _ => None,
+    let sdk_config = load_sdk_config(&region, &profile).await?;
+    let opts = GlobalOptions {
+        sdk_config: sdk_config.clone(),
+        output_format,
     };
-    let is_read = matches!(
-        &command.command,
-        AwsSubCommand::Get(_)
-            | AwsSubCommand::Scale(_)
-            | AwsSubCommand::Attach(_)
-            | AwsSubCommand::Detach(_)
-    );
-    match target {
-        Some((resource, id)) => (profile, Some(resource), Some(id.to_string()), is_read),
-        None => (profile, None, None, false),
+
+    match command {
+        AwsSubCommand::Ec2(c) => ec2::run(c, &opts).await?,
+        AwsSubCommand::Elb(c) => elb::run(c, &opts).await?,
+        AwsSubCommand::Asg(c) => asg::run(c, &opts).await?,
+        AwsSubCommand::Route53(c) => route53::run(c, &opts).await?,
+        AwsSubCommand::Eks(c) => eks::run(c, &opts).await?,
+        AwsSubCommand::Ssm(c) => c.execute(&opts).await?,
+        AwsSubCommand::Whoami(c) => c.execute(&opts).await?,
+        AwsSubCommand::Console(c) => c.execute().await?,
+    }
+
+    if let Some((resource, identifier)) = recent {
+        let active_profile = profile
+            .or_else(|| std::env::var("AWS_PROFILE").ok())
+            .unwrap_or_else(|| "default".to_string());
+        if let Some(account_id) = account_id(&sdk_config).await {
+            crate::recents::record(&active_profile, &account_id, resource, &identifier);
+        }
+    }
+    Ok(())
+}
+
+/// The resource a successful command looked at, remembered for completion.
+fn recent_target(command: &AwsSubCommand) -> Option<(&'static str, String)> {
+    match command {
+        AwsSubCommand::Ec2(c) => match &c.command {
+            Ec2Action::Get(a) => a.identifier.clone().map(|id| ("ec2", id)),
+            Ec2Action::Describe(_) | Ec2Action::Terminate(_) => None,
+        },
+        AwsSubCommand::Elb(c) => match &c.command {
+            ElbAction::Get(a) => a.name.clone().map(|name| ("elb", name)),
+            ElbAction::Listeners(a) => Some(("elb-listeners", a.arn.clone())),
+            ElbAction::Rules(a) => Some(("elb-rules", a.arn.clone())),
+        },
+        AwsSubCommand::Asg(c) => match &c.command {
+            AsgAction::Get(a) => Some(("asg", a.name.clone())),
+            AsgAction::Scale(a) => Some(("asg", a.name.clone())),
+            AsgAction::Attach(a) => Some(("asg", a.name.clone())),
+            AsgAction::Detach(a) => Some(("asg", a.name.clone())),
+        },
+        AwsSubCommand::Route53(c) => match &c.command {
+            Route53Action::Get(a) => Some(("route53", a.domain.clone())),
+        },
+        AwsSubCommand::Eks(_)
+        | AwsSubCommand::Ssm(_)
+        | AwsSubCommand::Whoami(_)
+        | AwsSubCommand::Console(_) => None,
     }
 }
 
@@ -120,7 +94,7 @@ async fn load_sdk_config(region: &Option<String>, profile: &Option<String>) -> R
     let mut config_loader = aws_config::defaults(BehaviorVersion::latest());
     // Profile selection priority:
     // 1. Explicit --profile flag
-    // 2. AWS_PROFILE environment variable (set by `knife aws login`)
+    // 2. AWS_PROFILE environment variable (set by `knife login`)
     // 3. AWS SDK default profile
     let selected_profile = if let Some(profile_name) = &profile {
         tracing::debug!("Using profile from --profile flag: {}", profile_name);
@@ -140,7 +114,7 @@ async fn load_sdk_config(region: &Option<String>, profile: &Option<String>) -> R
 
     // Region selection priority:
     // 1. Explicit --region flag
-    // 2. AWS_REGION environment variable (set by `knife aws login`)
+    // 2. AWS_REGION environment variable (set by `knife login`)
     // 3. Profile's configured region (AWS SDK handles this)
     let selected_region = if let Some(region_str) = region {
         tracing::debug!("Using region from --region flag: {}", region_str);

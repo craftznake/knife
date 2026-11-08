@@ -22,8 +22,12 @@ pub enum KnifeError {
         hint: Option<&'static str>,
     },
 
+    /// A polling loop gave up waiting (e.g. an EC2 instance never reached its target state).
+    #[error("timed out: {0}")]
+    Timeout(String),
+
     /// load_sdk_config found no credentials or no region.
-    #[error("no AWS {missing} found\nHint: run `knife aws login`, or pass --profile/--region")]
+    #[error("no AWS {missing} found\nHint: run `knife login`, or pass --profile/--region")]
     AwsConfig { missing: &'static str }, // "credentials" | "region"
     //
     /// Any SdkError, sorted into a kind by aws_err().

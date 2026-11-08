@@ -183,7 +183,7 @@ pub fn profile_exists(path: &Path, name: &str) -> bool {
 
 /// Whether `~/.aws/sso/cache` holds an unexpired access token for `start_url`.
 ///
-/// Checking the cache keeps `knife aws login` from forcing a browser round
+/// Checking the cache keeps `knife login` from forcing a browser round
 /// trip on every invocation; `aws sso login` would otherwise re-authenticate
 /// unconditionally.
 pub fn sso_token_valid(sso: &SsoProfile) -> bool {

@@ -1,6 +1,6 @@
 //! Registry of live knife-pinned AWS sessions.
 //!
-//! `knife aws login` writes one JSON file per pinned shell into
+//! `knife login` writes one JSON file per pinned shell into
 //! `~/.knife/sessions/<id>.json` and then `exec`s the shell (see
 //! [`crate::commands::aws::login::handler`]). Because the knife process is
 //! replaced by the shell, the entry cannot be removed on exit; [`list`]

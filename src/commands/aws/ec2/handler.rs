@@ -2,7 +2,7 @@ use crate::commands::aws::error::aws_err;
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    ec2::arg::{Ec2Delete, Ec2Describe, Ec2Get, SearchArg},
+    ec2::arg::{AwsEc2Command, Ec2Action, Ec2Describe, Ec2Get, Ec2Terminate, SearchArg},
 };
 use crate::error::{KnifeError, Result};
 use aws_sdk_ec2::{Client, types::Instance};
@@ -12,7 +12,15 @@ use std::collections::HashMap;
 use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
-pub async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: AwsEc2Command, opts: &GlobalOptions) -> Result<()> {
+    match cmd.command {
+        Ec2Action::Get(a) => get(a, opts).await,
+        Ec2Action::Describe(a) => describe(a, opts).await,
+        Ec2Action::Terminate(a) => terminate(a, opts).await,
+    }
+}
+
+async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
     let search = SearchArg::try_from(arg)?;
     tracing::debug!("Searching for EC2 instances...");
@@ -31,7 +39,7 @@ pub async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
         for instance in reservation.instances() {
             // Check if instance matches our criteria
             if matches_instance(&search, instance) {
-                if opts.wide() {
+                if opts.long() {
                     instances.push(instance.long());
                 } else {
                     instances.push(instance.short());
@@ -223,7 +231,7 @@ impl InstanceExt for Instance {
     }
 }
 
-pub async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     let instance =
         get_instance_by_id(&client, &arg.id)
@@ -233,7 +241,7 @@ pub async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::R
                 name: arg.id.clone(),
                 hint: None,
             })?;
-    let value = if opts.wide() {
+    let value = if opts.long() {
         instance.long()
     } else {
         instance.short()
@@ -249,7 +257,7 @@ pub async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::R
     Ok(())
 }
 
-pub async fn terminate(arg: Ec2Delete, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn terminate(arg: Ec2Terminate, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     // Fetch instance details
     eprintln!("Fetching instance details for {}...", arg.id);
@@ -264,17 +272,10 @@ pub async fn terminate(arg: Ec2Delete, opts: &GlobalOptions) -> crate::error::Re
 
     // Show instance details
     eprintln!("\n=== Instance Details ===");
-    if opts.wide() {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&instance.long()).unwrap()
-        );
-    } else {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&instance.short()).unwrap()
-        );
-    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&instance.short()).unwrap()
+    );
 
     // Check if instance is already terminated or terminating
     let current_state = instance

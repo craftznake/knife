@@ -12,12 +12,12 @@ use std::{
 use crate::{
     aliases::{self, Alias},
     aws_profiles,
-    commands::{aws::login::arg::AwsLoginCommand, utils::setup_ctrlc},
+    commands::{login::arg::LoginCommand, utils::setup_ctrlc},
     error::{KnifeError, Result},
     hc, kubeconfig, sessions,
 };
 
-impl AwsLoginCommand {
+impl LoginCommand {
     pub async fn execute(self) -> Result<()> {
         migrate_legacy_state();
 
@@ -158,7 +158,7 @@ fn resolve_alias(requested: Option<&str>, profile: Option<&str>) -> Result<Alias
     let aliases = aliases::list();
 
     // With just a profile, pick the alias file that owns it. This keeps
-    // `knife aws login --profile grab-stg-mesh` working from any pane.
+    // `knife login --profile grab-stg-mesh` working from any pane.
     if let Some(profile) = profile {
         let mut matches: Vec<Alias> = aliases
             .iter()
