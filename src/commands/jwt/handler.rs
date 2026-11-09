@@ -50,7 +50,7 @@ fn handle_decode(cmd: JwtDecodeArgs) -> Result<()> {
                 "Header": token_data.header,
                 "Claims": token_data.claims.extra
             });
-            println!("{}", serde_json::to_string_pretty(&response).unwrap());
+            println!("{}", serde_json::to_string_pretty(&response)?);
             Ok(())
         }
         Err(e) => {
@@ -179,7 +179,7 @@ fn handle_encode(cmd: JwtEncodeArgs) -> Result<()> {
             let response = serde_json::json!({
                 "token": token
             });
-            println!("{}", serde_json::to_string_pretty(&response).unwrap());
+            println!("{}", serde_json::to_string_pretty(&response)?);
             Ok(())
         }
         Err(e) => Err(KnifeError::Jwt(e)),

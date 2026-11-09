@@ -21,7 +21,9 @@ impl WhoAmICommand {
 
         // Add debug information
         eprintln!("STS client version: {}", PKG_VERSION);
-        eprintln!("Region: {}", opts.sdk_config.region().unwrap().as_ref());
+        if let Some(region) = opts.sdk_config.region() {
+            eprintln!("Region: {}", region);
+        }
 
         // Set JSON data
         let data = json!({
@@ -30,7 +32,7 @@ impl WhoAmICommand {
             "Arn": response.arn().unwrap_or("N/A"),
         });
 
-        println!("{}", serde_json::to_string_pretty(&data).unwrap());
+        println!("{}", serde_json::to_string_pretty(&data)?);
 
         Ok(())
     }

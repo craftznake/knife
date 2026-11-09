@@ -15,6 +15,13 @@ use crate::{
     sessions::{self, Session},
 };
 
+/// this is the session that has an hc terminal to attach to.
+#[derive(Clone, Copy)]
+struct HcSession<'a> {
+    session: &'a Session,
+    hc_address: &'a str,
+}
+
 pub fn run(cmd: SessionCommand) -> Result<()> {
     let sessions = collect_sessions();
     match cmd.command {
@@ -34,9 +41,14 @@ pub fn run(cmd: SessionCommand) -> Result<()> {
             }
             setup_ctrlc();
 
-            let candidates: Vec<&Session> = sessions
+            let candidates: Vec<HcSession> = sessions
                 .iter()
-                .filter(|session| session.hc_terminal.is_some())
+                .filter_map(|session| {
+                    session.hc_terminal.as_deref().map(|address| HcSession {
+                        session,
+                        hc_address: address,
+                    })
+                })
                 .collect();
             if candidates.is_empty() {
                 return Err(
@@ -47,10 +59,7 @@ pub fn run(cmd: SessionCommand) -> Result<()> {
 
             let address = match target {
                 Some(target) => resolve_target(&candidates, &target)?,
-                None if candidates.len() == 1 => candidates[0]
-                    .hc_terminal
-                    .clone()
-                    .expect("candidate is hc-backed"),
+                None if candidates.len() == 1 => candidates[0].hc_address.to_string(),
                 None => pick(&candidates)?,
             };
             let err = hc::attach(&address);
@@ -85,23 +94,20 @@ fn collect_sessions() -> Vec<Session> {
     sessions
 }
 
-fn resolve_target(candidates: &[&Session], target: &str) -> Result<String> {
-    let matches: Vec<&Session> = candidates
+fn resolve_target(candidates: &[HcSession], target: &str) -> Result<String> {
+    let matches: Vec<HcSession> = candidates
         .iter()
         .copied()
-        .filter(|session| {
-            session.id == target
-                || session.hc_terminal.as_deref() == Some(target)
-                || session.alias.as_deref() == Some(target)
-                || session.profile == target
+        .filter(|c| {
+            c.session.id == target
+                || c.hc_address == target
+                || c.session.alias.as_deref() == Some(target)
+                || c.session.profile == target
         })
         .collect();
 
     match matches.len() {
-        1 => Ok(matches[0]
-            .hc_terminal
-            .clone()
-            .expect("candidate is hc-backed")),
+        1 => Ok(matches[0].hc_address.to_string()),
         0 => {
             // Allow a direct hc address or name, but never attach to a
             // terminal that knife did not start.
@@ -116,7 +122,7 @@ fn resolve_target(candidates: &[&Session], target: &str) -> Result<String> {
     }
 }
 
-fn pick(candidates: &[&Session]) -> Result<String> {
+fn pick(candidates: &[HcSession]) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         return Err("interactive session selection requires a TTY; pass a session id".into());
     }
@@ -124,7 +130,8 @@ fn pick(candidates: &[&Session]) -> Result<String> {
     let current = sessions::current_id();
     let labels: Vec<String> = candidates
         .iter()
-        .map(|session| {
+        .map(|c| {
+            let session = c.session;
             let marker = if current.as_deref() == Some(session.id.as_str()) {
                 "*"
             } else {
@@ -135,7 +142,7 @@ fn pick(candidates: &[&Session]) -> Result<String> {
                 session.id,
                 display(session.alias.as_deref()),
                 session.profile,
-                display(session.hc_terminal.as_deref()),
+                c.hc_address,
             )
         })
         .collect();
@@ -147,10 +154,7 @@ fn pick(candidates: &[&Session]) -> Result<String> {
         .default(0)
         .interact_opt()
     {
-        Ok(Some(index)) => Ok(candidates[index]
-            .hc_terminal
-            .clone()
-            .expect("candidate is hc-backed")),
+        Ok(Some(index)) => Ok(candidates[index].hc_address.to_string()),
         Ok(None) | Err(_) => {
             eprintln!("\nSelection cancelled");
             Err(KnifeError::Cancelled)

@@ -80,6 +80,12 @@ impl StartArg {
                 return Err(format!("Failed to start interactive session: {}", e).into());
             }
         };
+
+        // SIGTERM/SIGHUP may be sent directly to knife's pid only, not to the
+        // whole pg, so forward them to our child explicitly.
+        let mut sigterm = tokio_signal(SignalKind::terminate())?;
+        let mut sighup = tokio_signal(SignalKind::hangup())?;
+
         // The child inherits knife's process group, by default, all processes in the same
         // pg receive the same set of signals delivered from terminal
         // At this point, we ignore all possible terminate signal so knife is not exited before ssm.
@@ -89,12 +95,7 @@ impl StartArg {
         let old_cont = unsafe { nix_signal(Signal::SIGCONT, SigHandler::SigIgn) }?; // fg
 
         let child_pid = Pid::from_raw(child.id() as i32);
-
-        // SIGTERM/SIGHUP may be sent directly to knife's pid only, not to the
-        // whole pg, so forward them to our child explicitly.
         let sig_task = tokio::spawn(async move {
-            let mut sigterm = tokio_signal(SignalKind::terminate()).unwrap();
-            let mut sighup = tokio_signal(SignalKind::hangup()).unwrap();
             tokio::select! {
                 _ = sigterm.recv() => {
                     let _ = kill(child_pid, Signal::SIGTERM);

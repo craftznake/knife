@@ -173,8 +173,8 @@ impl InstanceExt for Instance {
         });
 
         // Add additional details for long format
-        if let Some(launch_time) = self.launch_time() {
-            instance_json["LaunchTime"] = json!(aws_datetime_to_local(launch_time).to_string());
+        if let Some(launch_time) = self.launch_time().and_then(aws_datetime_to_local) {
+            instance_json["LaunchTime"] = json!(launch_time.to_string());
         }
 
         // Add ASG information
@@ -269,10 +269,7 @@ async fn terminate(arg: Ec2Terminate, opts: &GlobalOptions) -> crate::error::Res
 
     // Show instance details
     eprintln!("\n=== Instance Details ===");
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&instance.short()).unwrap()
-    );
+    println!("{}", serde_json::to_string_pretty(&instance.short())?);
 
     // Check if instance is already terminated or terminating
     let current_state = instance

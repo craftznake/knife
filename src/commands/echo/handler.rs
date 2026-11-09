@@ -1,9 +1,8 @@
 use axum::{
     Router,
     extract::{Request, State},
-    http::StatusCode,
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use chrono::Local;
 use dashmap::DashMap;
@@ -71,7 +70,8 @@ impl EchoHandler {
             result = server => {
                 result?;
             },
-            _ = Self::shutdown_signal() => {
+            res = Self::shutdown_signal() => {
+                res?;
                 eprintln!("\nShutdown signal received, stopping server...");
             }
         }
@@ -95,24 +95,15 @@ impl EchoHandler {
     }
 
     /// Handle shutdown signals (Ctrl+C, SIGTERM)
-    async fn shutdown_signal() {
-        let ctrl_c = async {
-            signal::ctrl_c()
-                .await
-                .expect("failed to install Ctrl+C handler");
-        };
+    async fn shutdown_signal() -> Result<()> {
+        let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())?;
 
-        let terminate = async {
-            signal::unix::signal(signal::unix::SignalKind::terminate())
-                .expect("failed to install signal handler")
-                .recv()
-                .await;
-        };
-
+        // Propagate the error if Ctrl+C registration fails
         tokio::select! {
-            _ = ctrl_c => {},
-            _ = terminate => {},
-        }
+            res = signal::ctrl_c() => res?,
+            _ = terminate.recv() => {}
+        };
+        Ok(())
     }
 }
 
@@ -184,22 +175,18 @@ async fn logging_middleware(
 
     response
 }
+
 async fn echo_handler(
     State(handler): State<Arc<EchoHandler>>,
     request: Request,
-) -> Response<String> {
+) -> impl IntoResponse {
     // Random timeout between 0 and MAX_DELAY_MS (like the Go version)
     let timeout_ms = rand::thread_rng().gen_range(0..=MAX_DELAY_MS);
     sleep(Duration::from_millis(timeout_ms)).await;
 
     // Update stats
     update_request_stats(&handler.stats, request.uri().path());
-
-    // Create response
-    Response::builder()
-        .status(StatusCode::OK)
-        .body(handler.response_text.clone())
-        .expect("Failed to build response")
+    handler.response_text.clone()
 }
 
 fn update_request_stats(stats: &DashMap<String, AtomicU64>, path: &str) {

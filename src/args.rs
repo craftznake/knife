@@ -68,7 +68,7 @@ impl CompletionCommand {
         };
         tracing::debug!("try to generate completion scripts for {shell}");
 
-        let exe = std::env::current_exe().expect("knife executable path");
+        let exe = std::env::current_exe()?;
         clap_complete::CompleteEnv::with_factory(KnifeArgs::command)
             .bin("knife")
             .completer(exe.to_string_lossy())

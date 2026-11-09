@@ -45,3 +45,8 @@ urlencoding = "2.1"
 
 [dev-dependencies]
 insta = "1"
+
+[lints.clippy]
+expect_used = "warn"
+unwrap_used = "warn"
+upper_case_acronyms = "warn"

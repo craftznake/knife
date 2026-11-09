@@ -52,7 +52,7 @@ async fn scale(arg: AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> 
     eprintln!("ASG State BEFORE Scaling:");
     match get_asg_details(&client, &arg.name, false).await {
         Ok(asg) => {
-            println!("{}", serde_json::to_string_pretty(&asg).unwrap());
+            println!("{}", serde_json::to_string_pretty(&asg)?);
         }
         Err(error_msg) => {
             return Err(format!("Error getting ASG: {}", error_msg).into());
@@ -103,7 +103,7 @@ async fn scale(arg: AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> 
     eprintln!("ASG State AFTER Scaling:");
     match get_asg_details(&client, &arg.name, false).await {
         Ok(asg) => {
-            println!("{}", serde_json::to_string_pretty(&asg).unwrap());
+            println!("{}", serde_json::to_string_pretty(&asg)?);
         }
         Err(error_msg) => {
             eprintln!("Warning: Error getting ASG after scaling: {}", error_msg);
@@ -157,7 +157,7 @@ async fn detach(arg: AsgDetach, opts: &GlobalOptions) -> crate::error::Result<()
         })
         .collect::<Vec<Value>>()
     );
-    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+    println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(())
 }
 

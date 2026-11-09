@@ -401,13 +401,12 @@ impl RuleExt for Rule {
     }
 
     fn format_actions(&self) -> Value {
-        let actions: Vec<Value> = self.actions().iter().map(|a| a.to_value()).collect();
+        let mut actions: Vec<Value> = self.actions().iter().map(|a| a.to_value()).collect();
 
         // If there's only one action, return it directly, otherwise return array
-        if actions.len() == 1 {
-            actions.into_iter().next().unwrap()
-        } else {
-            json!(actions)
+        match actions.len() {
+            1 => actions.remove(0),
+            _ => json!(actions),
         }
     }
 }
