@@ -78,7 +78,7 @@ pub fn server_running() -> bool {
     let session = env::var("HC_SESSION").unwrap_or_else(|_| "default".to_string());
     let state_dir = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")));
+        .or_else(|| crate::paths::home().map(|home| home.join(".local/state")));
     state_dir
         .map(|dir| {
             dir.join("herdr-core")

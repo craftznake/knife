@@ -1,7 +1,7 @@
 use clap::{Args, Subcommand};
 
 #[derive(Debug, Args)]
-pub struct AwsSsmCommand {
+pub struct SsmCommand {
     #[command(subcommand)]
     pub command: SsmSubCommand,
 }
@@ -10,7 +10,6 @@ pub struct AwsSsmCommand {
 #[command(rename_all = "kebab-case")]
 pub enum SsmSubCommand {
     /// Start an SSM session.
-    #[command(name = "start")]
     Start(StartArg),
 }
 

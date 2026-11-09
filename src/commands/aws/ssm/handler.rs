@@ -8,10 +8,10 @@ use tokio::signal::unix::{SignalKind, signal as tokio_signal};
 use crate::commands::aws::error::aws_err;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    ssm::arg::{AwsSsmCommand, SsmSubCommand, StartArg},
+    ssm::arg::{SsmCommand, SsmSubCommand, StartArg},
 };
 
-impl AwsSsmCommand {
+impl SsmCommand {
     pub async fn execute(self, opts: &GlobalOptions) -> crate::error::Result<()> {
         let client = Client::new(&opts.sdk_config);
         match self.command {

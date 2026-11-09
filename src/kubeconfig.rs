@@ -114,7 +114,7 @@ pub fn active_path() -> PathBuf {
     {
         return path;
     }
-    crate::aliases::kube_dir().join("config")
+    crate::paths::kube_dir().join("config")
 }
 
 pub fn inspect(path: &Path) -> Result<KubeConfig> {

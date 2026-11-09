@@ -1,10 +1,18 @@
+use clap::Args;
 use dialoguer::FuzzySelect;
 
 use crate::aws_profiles::get_sso_profiles;
-use crate::commands::aws::console::arg::AwsConsoleCommand;
 use crate::error::KnifeError;
 
-impl AwsConsoleCommand {
+/// Open the AWS web console for an SSO profile.
+#[derive(Debug, Args)]
+pub struct ConsoleCommand {
+    /// Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
+    #[arg(long)]
+    pub profile: Option<String>,
+}
+
+impl ConsoleCommand {
     pub async fn execute(self) -> crate::error::Result<()> {
         // Same resolution as the rest of knife: --profile, then the profile
         // pinned by `knife login` in this shell.

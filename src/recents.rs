@@ -28,7 +28,7 @@ pub fn disabled() -> bool {
 }
 
 fn cache_path() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/knife/recents.json"))
+    crate::paths::recents_file()
 }
 
 fn load(path: &Path) -> Vec<Recent> {

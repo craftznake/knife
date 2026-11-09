@@ -110,9 +110,8 @@ pub fn from_hc(terminal: &crate::hc::Terminal) -> Session {
 
 /// `~/.knife`, created on demand.
 pub fn config_dir() -> std::io::Result<PathBuf> {
-    let home = std::env::var_os("HOME")
+    let dir = crate::paths::knife_dir()
         .ok_or_else(|| std::io::Error::other("HOME environment variable not set"))?;
-    let dir = PathBuf::from(home).join(".knife");
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }

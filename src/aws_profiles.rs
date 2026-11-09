@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::error::{KnifeError, Result};
+use crate::error::Result;
 
 /// How long before expiry a cached SSO token is considered unusable.
 const TOKEN_EXPIRY_SKEW_SECS: i64 = 60;
@@ -31,19 +31,7 @@ pub struct SsoProfile {
 /// `AWS_CONFIG_FILE` wins so commands run inside a knife-pinned shell keep
 /// reading the alias file rather than `~/.aws/config`.
 pub fn aws_config_path() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("AWS_CONFIG_FILE")
-        && !path.is_empty()
-    {
-        return Ok(PathBuf::from(path));
-    }
-    let home = std::env::var("HOME").map_err(|_| -> KnifeError {
-        KnifeError::NotFound {
-            kind: "aws config path",
-            name: "aws.config".into(),
-            hint: Some("HOME environment variable not set"),
-        }
-    })?;
-    Ok(PathBuf::from(home).join(".aws/config"))
+    Ok(crate::paths::aws_config_file())
 }
 
 /// Read profiles from `~/.aws/config` or `$AWS_CONFIG_FILE`.
@@ -187,10 +175,9 @@ pub fn profile_exists(path: &Path, name: &str) -> bool {
 /// trip on every invocation; `aws sso login` would otherwise re-authenticate
 /// unconditionally.
 pub fn sso_token_valid(sso: &SsoProfile) -> bool {
-    let Ok(home) = std::env::var("HOME") else {
+    let Some(cache_dir) = crate::paths::sso_cache_dir() else {
         return false;
     };
-    let cache_dir = PathBuf::from(home).join(".aws/sso/cache");
     let Ok(entries) = fs::read_dir(cache_dir) else {
         return false;
     };

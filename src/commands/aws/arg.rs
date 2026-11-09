@@ -1,7 +1,7 @@
 use crate::commands::aws::{
-    asg::arg::AwsAsgCommand, console::arg::AwsConsoleCommand, ec2::arg::AwsEc2Command,
-    eks::arg::AwsEksCommand, elb::arg::AwsElbCommand, route53::arg::AwsRoute53Command,
-    ssm::arg::AwsSsmCommand, whoami::arg::AwsWhoAmICommand,
+    asg::arg::AsgCommand, console::ConsoleCommand, ec2::arg::Ec2Command, eks::EksCommand,
+    elb::arg::ElbCommand, route53::arg::Route53Command, ssm::arg::SsmCommand,
+    whoami::WhoAmICommand,
 };
 use aws_config::SdkConfig;
 use clap::{Args, Subcommand, ValueEnum};
@@ -33,21 +33,21 @@ pub struct AwsCommand {
 #[command(rename_all = "kebab-case")]
 pub enum AwsSubCommand {
     /// EC2 instances.
-    Ec2(AwsEc2Command),
+    Ec2(Ec2Command),
     /// Elastic Load Balancing.
-    Elb(AwsElbCommand),
+    Elb(ElbCommand),
     /// Auto Scaling groups.
-    Asg(AwsAsgCommand),
+    Asg(AsgCommand),
     /// Route 53 DNS records.
-    Route53(AwsRoute53Command),
+    Route53(Route53Command),
     /// EKS clusters.
-    Eks(AwsEksCommand),
+    Eks(EksCommand),
     /// Systems Manager sessions.
-    Ssm(AwsSsmCommand),
+    Ssm(SsmCommand),
     /// Describe the currently authenticated user.
-    Whoami(AwsWhoAmICommand),
+    Whoami(WhoAmICommand),
     /// Open the AWS web console.
-    Console(AwsConsoleCommand),
+    Console(ConsoleCommand),
 }
 
 #[derive(Debug)]

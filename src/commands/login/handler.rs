@@ -148,7 +148,7 @@ fn resolve_alias(requested: Option<&str>, profile: Option<&str>) -> Result<Alias
         return aliases::find(name).ok_or_else(|| {
             format!(
                 "alias '{name}' not found under {}; create {} first",
-                aliases::aws_alias_dir().display(),
+                crate::paths::aws_alias_dir().display(),
                 aliases::aws_config_path_for(name).display()
             )
             .into()
@@ -194,11 +194,11 @@ fn select_alias(aliases: Vec<Alias>) -> Result<Alias> {
     if aliases.is_empty() {
         eprintln!(
             "No AWS alias configs found in {}",
-            aliases::aws_alias_dir().display()
+            crate::paths::aws_alias_dir().display()
         );
         return Err(format!(
             "No AWS alias configs found in {}",
-            aliases::aws_alias_dir().display()
+            crate::paths::aws_alias_dir().display()
         )
         .into());
     }

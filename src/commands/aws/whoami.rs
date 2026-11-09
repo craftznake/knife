@@ -1,10 +1,15 @@
+use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::error::aws_err;
-use crate::commands::aws::{arg::GlobalOptions, whoami::arg::AwsWhoAmICommand};
 use crate::error::Result;
 use aws_sdk_sts::{Client, meta::PKG_VERSION};
+use clap::Args;
 use serde_json::json;
 
-impl AwsWhoAmICommand {
+/// Describe the currently authenticated user.
+#[derive(Debug, Args)]
+pub struct WhoAmICommand {}
+
+impl WhoAmICommand {
     pub async fn execute(self, opts: &GlobalOptions) -> Result<()> {
         let client = Client::new(&opts.sdk_config);
 

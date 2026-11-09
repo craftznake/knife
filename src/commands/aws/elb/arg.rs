@@ -2,7 +2,7 @@ use clap::{Args, Subcommand};
 
 /// Operate on Elastic Load Balancing resources.
 #[derive(Debug, Args)]
-pub struct AwsElbCommand {
+pub struct ElbCommand {
     #[command(subcommand)]
     pub command: ElbAction,
 }

@@ -1,8 +1,9 @@
 use crate::commands::aws::error::aws_err;
+use crate::commands::aws::resource::output::{ResourceKind, render};
 use crate::commands::aws::utils::aws_datetime_to_local;
 use crate::commands::aws::{
     arg::GlobalOptions,
-    ec2::arg::{AwsEc2Command, Ec2Action, Ec2Describe, Ec2Get, Ec2Terminate, SearchArg},
+    ec2::arg::{Ec2Action, Ec2Command, Ec2Describe, Ec2Get, Ec2Terminate, SearchArg},
 };
 use crate::error::{KnifeError, Result};
 use aws_sdk_ec2::{Client, types::Instance};
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
-pub async fn run(cmd: AwsEc2Command, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: Ec2Command, opts: &GlobalOptions) -> Result<()> {
     match cmd.command {
         Ec2Action::Get(a) => get(a, opts).await,
         Ec2Action::Describe(a) => describe(a, opts).await,
@@ -50,10 +51,10 @@ async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
 
     println!(
         "{}",
-        crate::commands::aws::resource::output::render(
+        render(
             &serde_json::to_value(&instances)?,
             opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Ec2,
+            ResourceKind::Ec2,
         )?
     );
     Ok(())
@@ -126,21 +127,21 @@ fn matches_instance(arg: &SearchArg, instance: &Instance) -> bool {
     // The name filter is exact and AWS already applied it; this guards against
     // instances without a Name tag. IP/state/id filters are also done by AWS.
     match &arg.name {
-        Some(name) => instance.get_name() == Some(name.as_str()),
+        Some(name) => instance.name() == Some(name.as_str()),
         None => true,
     }
 }
 
 trait InstanceExt {
-    fn get_name(&self) -> Option<&str>;
-    fn get_tags(&self) -> HashMap<&str, &str>;
-    fn get_console_url(&self) -> Option<String>;
+    fn name(&self) -> Option<&str>;
+    fn tag_map(&self) -> HashMap<&str, &str>;
+    fn console_url(&self) -> Option<String>;
     fn short(&self) -> Value;
     fn long(&self) -> Value;
 }
 
 impl InstanceExt for Instance {
-    fn get_name(&self) -> Option<&str> {
+    fn name(&self) -> Option<&str> {
         let tags = self.tags();
         for tag in tags {
             if tag.key() == Some("Name") {
@@ -150,7 +151,7 @@ impl InstanceExt for Instance {
         None
     }
 
-    fn get_tags(&self) -> HashMap<&str, &str> {
+    fn tag_map(&self) -> HashMap<&str, &str> {
         let mut tag_map = HashMap::new();
         let tags = self.tags();
         for tag in tags {
@@ -164,7 +165,7 @@ impl InstanceExt for Instance {
     fn short(&self) -> Value {
         let mut instance_json = json!({
             "InstanceId": self.instance_id().unwrap_or("N/A"),
-            "Name": self.get_name().unwrap_or("N/A"),
+            "Name": self.name().unwrap_or("N/A"),
             "State": self.state().and_then(|s| s.name()).map(|n| n.as_str()).unwrap_or("unknown"),
             "InstanceType": self.instance_type().map(|t| t.as_str()).unwrap_or("unknown"),
             "PrivateIpAddress": self.private_ip_address().unwrap_or("N/A"),
@@ -177,7 +178,7 @@ impl InstanceExt for Instance {
         }
 
         // Add ASG information
-        let tags = self.get_tags();
+        let tags = self.tag_map();
         for (key, value) in tags {
             if key == "aws:autoscaling:groupName" {
                 instance_json["AutoScalingGroup"] = json!(value);
@@ -186,7 +187,7 @@ impl InstanceExt for Instance {
         }
 
         // Add console URL
-        if let Some(url) = self.get_console_url() {
+        if let Some(url) = self.console_url() {
             instance_json["_url"] = json!(url);
         }
 
@@ -197,7 +198,7 @@ impl InstanceExt for Instance {
         let mut instance_json = self.short();
 
         // Add all tags
-        let tags = self.get_tags();
+        let tags = self.tag_map();
         if !tags.is_empty() {
             instance_json["Tags"] = json!(tags);
         }
@@ -221,7 +222,7 @@ impl InstanceExt for Instance {
         instance_json
     }
 
-    fn get_console_url(&self) -> Option<String> {
+    fn console_url(&self) -> Option<String> {
         self.instance_id().map(|instance_id| {
             format!(
                 "https://console.aws.amazon.com/ec2/home#InstanceDetails:instanceId={}",
@@ -248,11 +249,7 @@ async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Resul
     };
     println!(
         "{}",
-        crate::commands::aws::resource::output::render(
-            &value,
-            opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Ec2,
-        )?
+        render(&value, opts.output_format, ResourceKind::Ec2,)?
     );
     Ok(())
 }
@@ -302,7 +299,7 @@ async fn terminate(arg: Ec2Terminate, opts: &GlobalOptions) -> crate::error::Res
     // if enabled, AWS will return an error that we'll handle gracefully
 
     // Check if instance is in an Auto Scaling Group
-    let tags = instance.get_tags();
+    let tags = instance.tag_map();
     let is_in_asg = tags.contains_key("aws:autoscaling:groupName");
     if is_in_asg {
         eprintln!("\n⚠️  WARNING: This instance is part of an Auto Scaling Group.");

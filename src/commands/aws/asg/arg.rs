@@ -2,7 +2,7 @@ use clap::{Args, Subcommand};
 
 /// Operate on Auto Scaling groups.
 #[derive(Debug, Args)]
-pub struct AwsAsgCommand {
+pub struct AsgCommand {
     #[command(subcommand)]
     pub command: AsgAction,
 }

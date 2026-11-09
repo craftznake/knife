@@ -1,14 +1,28 @@
 use crate::{
     commands::aws::{
         arg::{GlobalOptions, OutputFormat},
-        eks::arg::{AwsEksCommand, EksAction},
         error::aws_err,
     },
     error::Result,
 };
 use aws_sdk_eks::Client;
+use clap::{Args, Subcommand};
 
-pub async fn run(cmd: AwsEksCommand, opts: &GlobalOptions) -> Result<()> {
+/// Operate on EKS resources.
+#[derive(Debug, Args)]
+pub struct EksCommand {
+    #[command(subcommand)]
+    pub command: EksAction,
+}
+
+/// EKS operations.
+#[derive(Debug, Subcommand)]
+pub enum EksAction {
+    /// List EKS cluster names.
+    Clusters,
+}
+
+pub async fn run(cmd: EksCommand, opts: &GlobalOptions) -> Result<()> {
     match cmd.command {
         EksAction::Clusters => clusters(opts).await,
     }

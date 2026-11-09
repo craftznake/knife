@@ -1,11 +1,6 @@
 use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, TableStyle};
 use serde::Serialize;
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{fs, io::Write, path::Path, process::Command};
 
 use crate::{
     aliases::{self, Alias},
@@ -157,8 +152,8 @@ fn render(views: &[AliasView]) -> String {
     if views.is_empty() {
         return format!(
             "No aliases found under {} or {}",
-            aliases::aws_alias_dir().display(),
-            aliases::kube_alias_dir().display()
+            crate::paths::aws_alias_dir().display(),
+            crate::paths::kube_alias_dir().display()
         );
     }
 
@@ -201,15 +196,7 @@ fn path_or_dash(value: &Option<String>) -> String {
 }
 
 fn shorten(path: &str) -> String {
-    let Some(home) = std::env::var_os("HOME") else {
-        return path.to_string();
-    };
-    let home = PathBuf::from(home);
-    let path = Path::new(path);
-    match path.strip_prefix(&home) {
-        Ok(relative) => format!("~/{}", relative.display()),
-        Err(_) => path.display().to_string(),
-    }
+    crate::paths::shorten(Path::new(path))
 }
 
 fn display(value: Option<&str>) -> String {

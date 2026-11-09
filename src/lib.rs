@@ -11,6 +11,7 @@ mod aws_profiles;
 mod fsutil;
 mod hc;
 mod kubeconfig;
+mod paths;
 mod recents;
 mod sessions;
 mod shells;

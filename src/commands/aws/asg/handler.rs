@@ -1,16 +1,17 @@
+use crate::commands::aws::resource::output::{ResourceKind, render};
 use dialoguer::Confirm;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
 use crate::commands::aws::arg::GlobalOptions;
 use crate::commands::aws::asg::arg::{
-    AsgAction, AsgAttach, AsgDetach, AsgGet, AsgScale, AwsAsgCommand,
+    AsgAction, AsgAttach, AsgCommand, AsgDetach, AsgGet, AsgScale,
 };
 use crate::commands::aws::error::aws_err;
 use crate::error::{AwsErrorKind, KnifeError, Result};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
-pub async fn run(cmd: AwsAsgCommand, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: AsgCommand, opts: &GlobalOptions) -> Result<()> {
     match cmd.command {
         AsgAction::Get(a) => get(a, opts).await,
         AsgAction::Scale(a) => scale(a, opts).await,
@@ -23,14 +24,7 @@ async fn get(arg: AsgGet, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
     match get_asg_details(&client, &arg.name, opts.long()).await {
         Ok(asg) => {
-            println!(
-                "{}",
-                crate::commands::aws::resource::output::render(
-                    &asg,
-                    opts.output_format,
-                    crate::commands::aws::resource::output::ResourceKind::Asg,
-                )?
-            );
+            println!("{}", render(&asg, opts.output_format, ResourceKind::Asg,)?);
             Ok(())
         }
         Err(error_msg) => Err(format!("Error getting ASG: {}", error_msg).into()),
@@ -208,8 +202,8 @@ async fn get_asg_details(client: &Client, asg_name: &str, long: bool) -> Result<
 trait AutoScalingGroupExt {
     fn long(&self) -> Value;
     fn short(&self) -> Value;
-    fn get_tags(&self) -> HashMap<String, String>;
-    fn get_console_url(&self) -> Option<String>;
+    fn tag_map(&self) -> HashMap<String, String>;
+    fn console_url(&self) -> Option<String>;
 }
 impl AutoScalingGroupExt for AutoScalingGroup {
     fn short(&self) -> Value {
@@ -265,7 +259,7 @@ impl AutoScalingGroupExt for AutoScalingGroup {
         }
 
         // Add console URL
-        if let Some(url) = self.get_console_url() {
+        if let Some(url) = self.console_url() {
             record_json["_url"] = json!(url);
         }
 
@@ -276,7 +270,7 @@ impl AutoScalingGroupExt for AutoScalingGroup {
         let mut record_json = self.short();
 
         // Add tags as HashMap for consistency with EC2/ELB handlers
-        let tags = self.get_tags();
+        let tags = self.tag_map();
         if !tags.is_empty() {
             record_json["Tags"] = json!(tags);
         }
@@ -385,7 +379,7 @@ impl AutoScalingGroupExt for AutoScalingGroup {
         record_json
     }
 
-    fn get_tags(&self) -> HashMap<String, String> {
+    fn tag_map(&self) -> HashMap<String, String> {
         let mut tag_map = HashMap::new();
         for tag in self.tags() {
             if let (Some(key), Some(value)) = (tag.key(), tag.value()) {
@@ -395,7 +389,7 @@ impl AutoScalingGroupExt for AutoScalingGroup {
         tag_map
     }
 
-    fn get_console_url(&self) -> Option<String> {
+    fn console_url(&self) -> Option<String> {
         self.auto_scaling_group_arn().map(|arn| {
             // ARN format: arn:aws:autoscaling:region:account-id:autoScalingGroup:id:autoScalingGroupName/name
             let parts: Vec<&str> = arn.split(':').collect();

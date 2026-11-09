@@ -1,7 +1,8 @@
 use crate::commands::aws::error::aws_err;
+use crate::commands::aws::resource::output::{ResourceKind, render};
 use crate::commands::aws::{
     arg::GlobalOptions,
-    elb::arg::{AwsElbCommand, ElbAction, ElbGet, ElbListenerGet, ElbRulesGet},
+    elb::arg::{ElbAction, ElbCommand, ElbGet, ElbListenerGet, ElbRulesGet},
 };
 use crate::error::Result;
 use aws_sdk_elasticloadbalancingv2::{
@@ -13,7 +14,7 @@ use aws_sdk_elasticloadbalancingv2::{
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-pub async fn run(cmd: AwsElbCommand, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: ElbCommand, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
     match cmd.command {
         ElbAction::Get(a) => get(a, &client, opts).await,
@@ -43,10 +44,10 @@ async fn get(arg: ElbGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
 
     println!(
         "{}",
-        crate::commands::aws::resource::output::render(
+        render(
             &serde_json::to_value(&lb_data)?,
             opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Elb,
+            ResourceKind::Elb,
         )?
     );
     Ok(())
@@ -288,10 +289,10 @@ async fn rules(arg: ElbRulesGet, client: &Client, opts: &GlobalOptions) -> Resul
 
         println!(
             "{}",
-            crate::commands::aws::resource::output::render(
+            render(
                 &serde_json::to_value(&rule_data)?,
                 opts.output_format,
-                crate::commands::aws::resource::output::ResourceKind::ElbRules,
+                ResourceKind::ElbRules,
             )?
         );
         Ok(())
@@ -313,7 +314,7 @@ async fn fetch_rule_tags(
             .set_resource_arns(Some(rule_arns.to_vec()))
             .send()
             .await
-            .map_err(aws_err("describe ELBS tags"))?;
+            .map_err(aws_err("describe ELB tags"))?;
 
         for tag_desc in response.tag_descriptions() {
             if let Some(arn) = tag_desc.resource_arn() {
@@ -511,10 +512,10 @@ async fn listeners(arg: ElbListenerGet, client: &Client, opts: &GlobalOptions) -
 
                 println!(
                     "{}",
-                    crate::commands::aws::resource::output::render(
+                    render(
                         &serde_json::to_value(&listener_data)?,
                         opts.output_format,
-                        crate::commands::aws::resource::output::ResourceKind::ElbListeners,
+                        ResourceKind::ElbListeners,
                     )?
                 );
                 Ok(())

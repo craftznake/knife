@@ -1,3 +1,4 @@
+use crate::commands::aws::resource::output::{ResourceKind, render};
 use aws_sdk_route53::{
     Client,
     types::{HostedZone, ResourceRecordSet},
@@ -6,12 +7,12 @@ use serde_json::{Value, json};
 
 use crate::commands::aws::{
     arg::GlobalOptions,
-    route53::arg::{AwsRoute53Command, Route53Action, Route53Get},
+    route53::arg::{Route53Action, Route53Command, Route53Get},
 };
 use crate::error::KnifeError;
 use crate::{commands::aws::error::aws_err, error::Result};
 
-pub async fn run(cmd: AwsRoute53Command, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: Route53Command, opts: &GlobalOptions) -> Result<()> {
     match cmd.command {
         Route53Action::Get(a) => get(a, opts).await,
     }
@@ -70,11 +71,7 @@ async fn get(arg: Route53Get, opts: &GlobalOptions) -> Result<()> {
 
     println!(
         "{}",
-        crate::commands::aws::resource::output::render(
-            &result,
-            opts.output_format,
-            crate::commands::aws::resource::output::ResourceKind::Route53,
-        )?
+        render(&result, opts.output_format, ResourceKind::Route53,)?
     );
     Ok(())
 }

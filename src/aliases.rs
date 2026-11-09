@@ -5,6 +5,7 @@
 //! `~/.kube/conf.d/<alias>.yaml`. That layout is the registry: adding a file
 //! registers an alias.
 
+use crate::paths;
 use std::{
     collections::BTreeSet,
     env, fs,
@@ -30,43 +31,12 @@ impl Alias {
     }
 }
 
-fn home_dir() -> Option<PathBuf> {
-    env::var_os("HOME").map(PathBuf::from)
-}
-
-fn env_path(name: &str) -> Option<PathBuf> {
-    env::var_os(name)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-}
-
-pub fn aws_dir() -> PathBuf {
-    env_path("KNIFE_AWS_DIR")
-        .or_else(|| env_path("AWS_DIR"))
-        .or_else(|| home_dir().map(|home| home.join(".aws")))
-        .unwrap_or_else(|| PathBuf::from(".aws"))
-}
-
-pub fn kube_dir() -> PathBuf {
-    env_path("KNIFE_KUBE_DIR")
-        .or_else(|| home_dir().map(|home| home.join(".kube")))
-        .unwrap_or_else(|| PathBuf::from(".kube"))
-}
-
-pub fn aws_alias_dir() -> PathBuf {
-    env_path("KNIFE_AWS_ALIAS_DIR").unwrap_or_else(|| aws_dir().join("conf.d"))
-}
-
-pub fn kube_alias_dir() -> PathBuf {
-    env_path("KNIFE_KUBE_ALIAS_DIR").unwrap_or_else(|| kube_dir().join("conf.d"))
-}
-
 pub fn aws_config_path_for(name: &str) -> PathBuf {
-    aws_alias_dir().join(format!("{name}.conf"))
+    paths::aws_alias_dir().join(format!("{name}.conf"))
 }
 
 pub fn kubeconfig_path_for(name: &str) -> PathBuf {
-    kube_alias_dir().join(format!("{name}.yaml"))
+    paths::kube_alias_dir().join(format!("{name}.yaml"))
 }
 
 /// Alias names are also file stems. Keep them path-safe.
@@ -91,7 +61,7 @@ fn file_stem(path: &Path) -> Option<String> {
 /// kube-only alias still shows up. If no split files exist, the legacy
 /// `~/.aws/config` is exposed as the implicit `default` alias.
 pub fn list() -> Vec<Alias> {
-    list_from(&aws_alias_dir(), &kube_alias_dir())
+    list_from(&paths::aws_alias_dir(), &paths::kube_alias_dir())
 }
 
 fn list_from(aws_dir: &Path, kube_dir: &Path) -> Vec<Alias> {
@@ -153,7 +123,7 @@ fn alias_from_dirs(name: &str, aws_dir: &Path, kube_dir: &Path) -> Alias {
 }
 
 fn legacy_alias() -> Option<Alias> {
-    let config = env_path("AWS_CONFIG_FILE").unwrap_or_else(|| aws_dir().join("config"));
+    let config = paths::aws_config_file();
     config.is_file().then(|| Alias {
         name: "default".to_string(),
         aws_config: Some(config),
@@ -166,7 +136,7 @@ pub fn find(name: &str) -> Option<Alias> {
     if !valid_name(name) {
         return None;
     }
-    let alias = alias_from_dirs(name, &aws_alias_dir(), &kube_alias_dir());
+    let alias = alias_from_dirs(name, &paths::aws_alias_dir(), &paths::kube_alias_dir());
     if alias.has_aws_config() || alias.has_kubeconfig() {
         return Some(alias);
     }

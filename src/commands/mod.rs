@@ -11,10 +11,10 @@ pub mod utils;
 
 pub use alias::arg::AliasCommand;
 pub use aws::arg::AwsCommand;
-pub use base64::arg::Base64Command;
+pub use base64::Base64Command;
 pub use echo::arg::EchoCommand;
 pub use jwt::arg::JwtCommand;
 pub use kube::arg::KubeCommand;
 pub use login::arg::LoginCommand;
-pub use logout::arg::LogoutCommand;
+pub use logout::LogoutCommand;
 pub use session::arg::SessionCommand;

@@ -1,6 +1,13 @@
 use std::process::Command;
 
-use crate::commands::logout::arg::LogoutCommand;
+use clap::Args;
+
+#[derive(Debug, Args)]
+pub struct LogoutCommand {
+    /// Profile name (if not provided, will logout all profile)
+    #[arg(long)]
+    pub profile: Option<String>,
+}
 
 impl LogoutCommand {
     pub async fn execute(self) -> crate::error::Result<()> {
