@@ -6,7 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{error::Result, fsutil};
+use crate::{
+    error::{KnifeError, Result},
+    fsutil,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct KubeConfig {
@@ -224,6 +227,68 @@ pub fn set_namespace(path: &Path, namespace: &str) -> Result<()> {
 
     let rendered = serde_yaml::to_string(&value)?;
     fsutil::write_private(path, rendered.as_bytes())?;
+    Ok(())
+}
+
+/// An EKS cluster, parsed from a context name like
+/// `arn:aws:eks:<region>:<account>:cluster/<name>`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EksCluster<'a> {
+    pub region: &'a str,
+    pub account: &'a str,
+    pub name: &'a str,
+}
+
+/// `None` for contexts that are not EKS ARNs (kind, minikube, ...).
+pub fn parse_eks_context(context: &str) -> Option<EksCluster<'_>> {
+    let mut parts = context.splitn(6, ':');
+    let (arn, _partition, service, region, account, resource) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
+    let name = resource.strip_prefix("cluster/")?;
+    (arn == "arn"
+        && service == "eks"
+        && !region.is_empty()
+        && !account.is_empty()
+        && !name.is_empty())
+    .then_some(EksCluster {
+        region,
+        account,
+        name,
+    })
+}
+
+pub fn refresh_eks_entry(path: &Path, context: &str) -> Result<()> {
+    let cluster = parse_eks_context(context)
+        .ok_or_else(|| format!("'{}' is not an EKS context", short_context(context)))?;
+
+    let output = std::process::Command::new("aws")
+        .args([
+            "eks",
+            "update-kubeconfig",
+            "--name",
+            cluster.name,
+            "--region",
+            cluster.region,
+            "--kubeconfig",
+        ])
+        .arg(path)
+        .output()
+        .map_err(|source| KnifeError::External {
+            program: "aws",
+            detail: source.to_string(),
+        })?;
+    if !output.status.success() {
+        return Err(KnifeError::External {
+            program: "aws eks update-kubeconfig",
+            detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
     Ok(())
 }
 

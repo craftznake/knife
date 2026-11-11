@@ -2,6 +2,7 @@ use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, 
 use dialoguer::FuzzySelect;
 use serde_json::json;
 use std::io::IsTerminal;
+use std::path::Path;
 
 use crate::error::KnifeError;
 use crate::kubeconfig;
@@ -112,6 +113,7 @@ pub fn run(cmd: KubeCommand) -> Result<()> {
                 )
             })?;
 
+            refresh_if_current_account(&path, context);
             kubeconfig::set_current_context(&path, context)?;
             let updated = kubeconfig::inspect(&path)?;
             eprintln!(
@@ -227,4 +229,24 @@ fn render_contexts(
         path.display(),
         info.namespace.as_deref().unwrap_or("default")
     )
+}
+
+/// Best effort: a failed refresh must never block the switch.
+fn refresh_if_current_account(path: &Path, context: &str) {
+    let Some(cluster) = kubeconfig::parse_eks_context(context) else {
+        return; // not an EKS context, nothing to refresh
+    };
+    if let Some(active) = crate::aws_profiles::current_account_id()
+        && active != cluster.account
+    {
+        tracing::debug!(
+            "skipping refresh: context is in account {}",
+            cluster.account
+        );
+        return;
+    }
+    eprintln!("refreshing {} ...", cluster.name);
+    if let Err(err) = kubeconfig::refresh_eks_entry(path, context) {
+        eprintln!("warning: could not refresh the cluster entry: {err}");
+    }
 }

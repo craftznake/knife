@@ -6,6 +6,7 @@ pub mod jwt;
 pub mod kube;
 pub mod login;
 pub mod logout;
+pub mod prompt;
 pub mod session;
 pub mod utils;
 
@@ -13,7 +14,7 @@ pub use alias::arg::AliasCommand;
 pub use aws::arg::AwsCommand;
 pub use base64::Base64Command;
 pub use echo::arg::EchoCommand;
-pub use jwt::arg::JwtCommand;
+pub use jwt::JwtCommand;
 pub use kube::arg::KubeCommand;
 pub use login::arg::LoginCommand;
 pub use logout::LogoutCommand;
