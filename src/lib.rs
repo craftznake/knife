@@ -1,3 +1,6 @@
+#[cfg(not(unix))]
+compile_error!("knife supports Unix only");
+
 use crate::error::KnifeError;
 use args::{Command, KnifeArgs};
 use clap::{CommandFactory, Parser};
@@ -17,12 +20,7 @@ mod sessions;
 mod shells;
 
 pub async fn run() -> std::process::ExitCode {
-    #[cfg(unix)]
-    unsafe {
-        // Reset SIGPIPE to default behavior to avoid panic on broken pipe
-        // NOTE, This is expected behavior.
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
+    reset_sigpipe();
 
     clap_complete::CompleteEnv::with_factory(KnifeArgs::command)
         .bin("knife")
@@ -77,3 +75,16 @@ fn init_tracing(verbose: u8) {
         .without_time()
         .init();
 }
+
+#[cfg(unix)]
+fn reset_sigpipe() {
+    use nix::sys::signal::{SigHandler, Signal, signal};
+    // SAFETY: SigDfl installs no Rust handler, and restoring the default
+    // disposition is idempotent, so it is sound even if other threads exist.
+    unsafe {
+        let _ = signal(Signal::SIGPIPE, SigHandler::SigDfl);
+    }
+}
+
+#[cfg(not(unix))]
+fn reset_sigpipe() {}

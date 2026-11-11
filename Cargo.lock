@@ -1771,7 +1771,6 @@ dependencies = [
  "ini",
  "insta",
  "jsonwebtoken",
- "libc",
  "nix",
  "open",
  "parse_duration",

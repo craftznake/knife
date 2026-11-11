@@ -1,7 +1,6 @@
 use dialoguer::FuzzySelect;
 use std::{
     collections::BTreeMap,
-    ffi::CStr,
     fs,
     io::{IsTerminal, Write},
     os::unix::process::CommandExt,
@@ -505,14 +504,14 @@ fn sso_login(profile: &str, config_path: &Path) -> Result<()> {
     }
 }
 
+#[cfg(unix)]
 fn tty_name() -> Option<String> {
-    // SAFETY: `ttyname` returns a pointer to a static, NUL-terminated buffer
-    // or NULL when stdin is not a terminal.
-    unsafe {
-        let ptr = libc::ttyname(0);
-        if ptr.is_null() {
-            return None;
-        }
-        Some(CStr::from_ptr(ptr).to_string_lossy().into_owned())
-    }
+    nix::unistd::ttyname(std::io::stdin())
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[cfg(not(unix))]
+fn tty_name() -> Option<String> {
+    None
 }

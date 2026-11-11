@@ -89,6 +89,8 @@ impl StartArg {
         // The child inherits knife's process group, by default, all processes in the same
         // pg receive the same set of signals delivered from terminal
         // At this point, we ignore all possible terminate signal so knife is not exited before ssm.
+
+        // SAFETY: SigIgn installs no Rust handler; the previous dispositions are restored below.
         let old_int = unsafe { nix_signal(Signal::SIGINT, SigHandler::SigIgn) }?; // ctrl+c
         let old_quit = unsafe { nix_signal(Signal::SIGQUIT, SigHandler::SigIgn) }?; // ctrl+\
         let old_tstp = unsafe { nix_signal(Signal::SIGTSTP, SigHandler::SigIgn) }?; // ctrl+z
@@ -112,6 +114,7 @@ impl StartArg {
         sig_task.abort();
 
         // recover the signal handling of knife
+        // SAFETY: SigIgn and restoring a previous disposition install no Rust handler.
         unsafe {
             let _ = nix_signal(Signal::SIGINT, old_int);
             let _ = nix_signal(Signal::SIGQUIT, old_quit);

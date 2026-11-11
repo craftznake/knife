@@ -24,6 +24,7 @@ pub fn write_private(path: &Path, body: &[u8]) -> io::Result<()> {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
+
         let mut file = options.open(&temp)?;
         #[cfg(unix)]
         {
