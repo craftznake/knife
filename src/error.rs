@@ -27,7 +27,7 @@ pub enum KnifeError {
     Timeout(String),
 
     /// load_sdk_config found no credentials or no region.
-    #[error("no AWS {missing} found\nHint: run `knife login`, or pass --profile/--region")]
+    #[error("no AWS {missing} found\nHint: {}", aws_config_hint(missing))]
     AwsConfig { missing: &'static str }, // "credentials" | "region"
     //
     /// Any SdkError, sorted into a kind by aws_err().
@@ -139,5 +139,12 @@ impl From<String> for KnifeError {
 impl From<&str> for KnifeError {
     fn from(s: &str) -> Self {
         Self::Message(s.to_owned())
+    }
+}
+
+fn aws_config_hint(missing: &str) -> &'static str {
+    match missing {
+        "region" => "pass --region, set AWS_REGION, or add a region to the profile",
+        _ => "run `knife login`, or pass --profile",
     }
 }

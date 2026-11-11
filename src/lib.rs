@@ -38,8 +38,8 @@ pub async fn run() -> std::process::ExitCode {
         Command::Alias(c) => commands::alias::run(c),
         Command::Kube(c) => commands::kube::run(c),
         Command::Session(c) => commands::session::run(c),
-        Command::Login(c) => c.execute().await,
-        Command::Logout(c) => c.execute().await,
+        Command::Login(c) => c.execute(),
+        Command::Logout(c) => c.execute(),
     };
 
     match result {
@@ -63,9 +63,12 @@ pub async fn run() -> std::process::ExitCode {
 fn init_tracing(verbose: u8) {
     use tracing_subscriber::{EnvFilter, fmt};
     let default = match verbose {
-        0 => "warn",
+        // Only knife's own logs by default; the AWS SDK is noisy (it logs a
+        // WARN per failed IMDS lookup). `-vv` adds the SDK, `KNIFE_LOG` overrides.
+        0 => "knife=warn",
         1 => "knife=debug",
-        _ => "knife=trace",
+        2 => "knife=trace,aws_config=debug",
+        _ => "debug",
     };
     let filter = EnvFilter::try_from_env("KNIFE_LOG").unwrap_or_else(|_| EnvFilter::new(default));
     fmt()

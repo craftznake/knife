@@ -2,7 +2,8 @@ use aws_sdk_ssm::Client;
 use nix::sys::signal::{SigHandler, Signal, kill, signal as nix_signal};
 use nix::unistd::Pid;
 use serde_json::json;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use tokio::process::Command;
 use tokio::signal::unix::{SignalKind, signal as tokio_signal};
 
 use crate::commands::aws::error::aws_err;
@@ -28,7 +29,7 @@ impl StartArg {
         }
 
         // Check if session-manager-plugin is installed
-        if !is_plugin_installed() {
+        if !is_plugin_installed().await {
             return Err("Error: session-manager-plugin is not installed.".into());
         }
 
@@ -96,22 +97,16 @@ impl StartArg {
         let old_tstp = unsafe { nix_signal(Signal::SIGTSTP, SigHandler::SigIgn) }?; // ctrl+z
         let old_cont = unsafe { nix_signal(Signal::SIGCONT, SigHandler::SigIgn) }?; // fg
 
-        let child_pid = Pid::from_raw(child.id() as i32);
-        let sig_task = tokio::spawn(async move {
+        let child_pid =
+            Pid::from_raw(child.id().ok_or("session-maanger-plut exited imediately")? as i32);
+
+        let result = loop {
             tokio::select! {
-                _ = sigterm.recv() => {
-                    let _ = kill(child_pid, Signal::SIGTERM);
-                }
-                _ = sighup.recv() => {
-                    let _ = kill(child_pid, Signal::SIGHUP);
-                }
+                status = child.wait() => break status,
+                _ = sigterm.recv() => { let _ = kill(child_pid, Signal::SIGTERM); },
+                _ = sighup.recv() => { let _ = kill(child_pid, Signal::SIGHUP); },
             }
-        });
-
-        let result = child.wait();
-
-        // clean our background sig task
-        sig_task.abort();
+        };
 
         // recover the signal handling of knife
         // SAFETY: SigIgn and restoring a previous disposition install no Rust handler.
@@ -133,10 +128,11 @@ impl StartArg {
 }
 
 /// Check if session-manager-plugin is installed
-fn is_plugin_installed() -> bool {
+async fn is_plugin_installed() -> bool {
     Command::new("which")
         .arg("session-manager-plugin")
         .output()
+        .await
         .map(|output| output.status.success())
         .unwrap_or(false)
 }

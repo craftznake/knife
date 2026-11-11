@@ -10,9 +10,9 @@ pub struct LogoutCommand {
 }
 
 impl LogoutCommand {
-    pub async fn execute(self) -> crate::error::Result<()> {
+    pub fn execute(self) -> crate::error::Result<()> {
         // Perform SSO logout
-        match sso_logout(self.profile.as_deref()).await {
+        match sso_logout(self.profile.as_deref()) {
             Ok(_) => {
                 eprintln!("SSO logout completed successfully");
                 Ok(())
@@ -25,7 +25,7 @@ impl LogoutCommand {
     }
 }
 
-async fn sso_logout(profile: Option<&str>) -> crate::error::Result<()> {
+fn sso_logout(profile: Option<&str>) -> crate::error::Result<()> {
     // Execute aws sso logout command
     let mut cmd = Command::new("aws");
     cmd.arg("sso").arg("logout");

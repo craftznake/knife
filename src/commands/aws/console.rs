@@ -13,7 +13,7 @@ pub struct ConsoleCommand {
 }
 
 impl ConsoleCommand {
-    pub async fn execute(self) -> crate::error::Result<()> {
+    pub fn execute(self) -> crate::error::Result<()> {
         // Same resolution as the rest of knife: --profile, then the profile
         // pinned by `knife login` in this shell.
         let profile: Option<String> = self.profile.or_else(|| std::env::var("AWS_PROFILE").ok());

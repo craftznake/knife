@@ -17,7 +17,7 @@ use crate::{
 };
 
 impl LoginCommand {
-    pub async fn execute(self) -> Result<()> {
+    pub fn execute(self) -> Result<()> {
         migrate_legacy_state();
 
         if self.hc && !hc::available() {

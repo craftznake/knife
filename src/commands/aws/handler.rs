@@ -11,7 +11,7 @@ use crate::{
             route53::{self, arg::Route53Action},
         },
     },
-    error::Result,
+    error::{KnifeError, Result},
 };
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 
@@ -38,7 +38,7 @@ pub async fn run(cmd: AwsCommand) -> Result<()> {
         AwsSubCommand::Eks(c) => eks::run(c, &opts).await?,
         AwsSubCommand::Ssm(c) => c.execute(&opts).await?,
         AwsSubCommand::Whoami(c) => c.execute(&opts).await?,
-        AwsSubCommand::Console(c) => c.execute().await?,
+        AwsSubCommand::Console(c) => c.execute()?,
     }
 
     if let Some((resource, identifier)) = recent {
@@ -134,14 +134,13 @@ async fn load_sdk_config(region: &Option<String>, profile: &Option<String>) -> R
     // Try to load the config - AWS SDK will validate profile exists
     let sdk_config = config_loader.load().await;
 
-    // Verify credentials are available
     if sdk_config.credentials_provider().is_none() {
-        return Err("No AWS credentials found\n\nPlease ensure:\n  1. Profile exists\n  2. AWS_PROFILE environment variable is set, or\n  3. Use --profile flag to specify a profile".into());
+        return Err(KnifeError::AwsConfig {
+            missing: "credentials",
+        });
     }
-
-    // Verify region is set
     if sdk_config.region().is_none() {
-        return Err("Region not found\n\nPlease ensure:\n  1. Region is set in current profile\n  2. AWS_REGION environment variable is set, or\n  3. Use --region flag to specify a region".into());
+        return Err(KnifeError::AwsConfig { missing: "region" });
     }
     Ok(sdk_config)
 }
