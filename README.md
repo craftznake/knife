@@ -53,16 +53,20 @@ registers the alias. Profiles and clusters stay grouped under the alias that
 represents their account/tier.
 
 ```bash
-knife alias ls                       # aliases, profile counts, current context
+knife alias ls                       # aliases and their config file paths
 knife alias ls --json
-knife alias show grab-stg
-knife alias add grab-stg             # runs `aws configure sso` against the alias file
-knife alias add grab-stg --profile grab-stg-mesh
+knife profile ls                     # PROFILE  ROLE  ALIAS  ACCOUNT
+knife profile ls --alias grab-stg
+knife profile add                    # pick an alias (or create one), then `aws configure sso`
+knife profile add --alias grab-stg   # add a profile to an existing alias
+knife profile add --alias grab-stg --profile grab-stg-mesh
 ```
 
-`knife alias add` is just `aws configure sso` with `AWS_CONFIG_FILE` pointed at
-`~/.aws/conf.d/<alias>.conf`, so credentials/SSO sessions stay in the normal
-AWS cache while profiles are written into the alias file.
+`knife profile add` is just `aws configure sso` with `AWS_CONFIG_FILE` pointed
+at `~/.aws/conf.d/<alias>.conf`, so credentials/SSO sessions stay in the normal
+AWS cache while profiles are written into the alias file. `knife profile ls`
+reads those files only: it shows each profile's role and account without
+calling AWS.
 
 ### Pinned sessions
 

@@ -1,6 +1,6 @@
 ---
 source: src/args.rs
-assertion_line: 157
+assertion_line: 161
 expression: out
 ---
 ===== knife
@@ -13,9 +13,11 @@ Commands:
   aws         AWS command - works with aws components
   alias       Alias command - inspect and register AWS/kubeconfig aliases
   kube        Kube command - inspect and switch the active kubeconfig context
+  profile     Profile command - list AWS profiles and their account/role
   session     Session command - inspect knife-pinned AWS sessions
   login       Log in with an AWS SSO profile and pin it (plus its kube context) to a shell
   logout      Log out of the current AWS SSO session
+  prompt      Generate prompt value
   completion  Generate shell completion scripts
   help        Print this message or the help of the given subcommand(s)
 
@@ -137,9 +139,6 @@ Options:
       --no-iat
           Prevent an iat claim from being automatically added
 
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
       --out-file <OUTPUT_PATH>
           The path of the file to write the result to
           
@@ -147,6 +146,9 @@ Options:
 
       --keep-payload-order
           Keep payload claims in the order they were added
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
           Print help
@@ -1071,8 +1073,6 @@ Usage: alias [OPTIONS] <COMMAND>
 
 Commands:
   ls    List registered aliases
-  show  Show one alias
-  add   Register a new alias by running `aws configure sso` against its split config
   help  Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1090,47 +1090,6 @@ Usage: ls [OPTIONS]
 Options:
       --json
           Emit JSON instead of a table
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife alias show
-Show one alias
-
-Usage: show [OPTIONS] <NAME>
-
-Arguments:
-  <NAME>
-          Alias name (for example `grab-stg`)
-
-Options:
-      --json
-          Emit JSON instead of a table
-
-  -v, --verbose...
-          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
-
-  -h, --help
-          Print help
-
-===== knife alias add
-Register a new alias by running `aws configure sso` against its split config
-
-Usage: add [OPTIONS] <NAME>
-
-Arguments:
-  <NAME>
-          Alias name (for example `grab-stg`)
-
-Options:
-      --profile <PROFILE>
-          Profile name passed to `aws configure sso` (otherwise it prompts)
-
-      --force
-          Run `aws configure sso` even when the alias file already exists
 
   -v, --verbose...
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
@@ -1269,6 +1228,68 @@ Arguments:
   [COMMAND]...
           Print help for the subcommand(s)
 
+===== knife profile
+Profile command - list AWS profiles and their account/role
+
+Usage: profile [OPTIONS] [COMMAND]
+
+Commands:
+  ls    List profiles with their role, alias and account
+  add   Add a profile by running `aws configure sso` against an alias config
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
+
+===== knife profile ls
+List profiles with their role, alias and account
+
+Usage: ls [OPTIONS]
+
+Options:
+      --alias <ALIAS>
+          Only show profiles in this alias
+
+      --json
+          Emit JSON instead of a table
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
+
+===== knife profile add
+Add a profile by running `aws configure sso` against an alias config
+
+Usage: add [OPTIONS]
+
+Options:
+      --alias <ALIAS>
+          Alias to add the profile to; a name that does not exist yet is created. Omit to pick an alias (or create one) interactively
+
+      --profile <PROFILE>
+          Profile name passed to `aws configure sso` (otherwise it prompts)
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
+
+===== knife profile help
+Print this message or the help of the given subcommand(s)
+
+Usage: help [COMMAND]...
+
+Arguments:
+  [COMMAND]...
+          Print help for the subcommand(s)
+
 ===== knife session
 Session command - inspect knife-pinned AWS sessions
 
@@ -1368,6 +1389,32 @@ Usage: logout [OPTIONS]
 Options:
       --profile <PROFILE>
           Profile name (if not provided, will logout all profile)
+
+  -v, --verbose...
+          Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
+
+  -h, --help
+          Print help
+
+===== knife prompt
+Generate prompt value
+
+Usage: prompt [OPTIONS]
+
+Options:
+      --format <TEMPLATE>
+          Line template. Fields: {alias} {profile} {region} {account} {context} {namespace} {session}. A missing field renders empty
+
+      --field <FIELD>
+          Print one field only (for prompts that colour each part)
+          
+          [possible values: alias, profile, context, namespace, session]
+
+      --color <COLOR>
+          Colour the line: auto (TTY only), always, never
+          
+          [default: auto]
+          [possible values: auto, always, never]
 
   -v, --verbose...
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug

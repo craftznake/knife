@@ -18,6 +18,7 @@ chrono = "0.4.42"
 clap = { version = "4.5.47", features = ["derive"] }
 clap_complete = { version = "4.5.58", features = ["unstable-dynamic"] }
 comfy-table = "8.0.1"
+configparser = "1.0"
 console = "0.16.1"
 ctrlc = "3.4"
 dashmap = "6.0"

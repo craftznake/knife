@@ -1884,6 +1884,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "comfy-table",
+ "configparser",
  "console 0.16.6",
  "ctrlc",
  "dashmap",

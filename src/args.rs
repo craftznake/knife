@@ -1,7 +1,7 @@
 use crate::{
     commands::{
         AliasCommand, AwsCommand, Base64Command, EchoCommand, JwtCommand, KubeCommand,
-        LoginCommand, LogoutCommand, SessionCommand,
+        LoginCommand, LogoutCommand, ProfileCommand, SessionCommand, prompt::PromptCommand,
     },
     error::{KnifeError, Result},
     shells::Shell,
@@ -34,12 +34,16 @@ pub enum Command {
     Alias(AliasCommand),
     /// Kube command - inspect and switch the active kubeconfig context
     Kube(KubeCommand),
+    /// Profile command - list AWS profiles and their account/role
+    Profile(ProfileCommand),
     /// Session command - inspect knife-pinned AWS sessions
     Session(SessionCommand),
     /// Log in with an AWS SSO profile and pin it (plus its kube context) to a shell
     Login(LoginCommand),
     /// Log out of the current AWS SSO session
     Logout(LogoutCommand),
+    /// Generate prompt value.
+    Prompt(PromptCommand),
     /// Generate shell completion scripts.
     Completion(CompletionCommand),
 }

@@ -37,9 +37,11 @@ pub async fn run() -> std::process::ExitCode {
         Command::Aws(c) => commands::aws::run(c).await,
         Command::Alias(c) => commands::alias::run(c),
         Command::Kube(c) => commands::kube::run(c),
+        Command::Profile(c) => commands::profile::run(c),
         Command::Session(c) => commands::session::run(c),
         Command::Login(c) => c.execute(),
         Command::Logout(c) => c.execute(),
+        Command::Prompt(c) => c.execute(),
     };
 
     match result {
