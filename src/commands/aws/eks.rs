@@ -22,8 +22,8 @@ pub enum EksAction {
     Clusters,
 }
 
-pub async fn run(cmd: EksCommand, opts: &GlobalOptions) -> Result<()> {
-    match cmd.command {
+pub async fn run(cmd: &EksCommand, opts: &GlobalOptions) -> Result<()> {
+    match &cmd.command {
         EksAction::Clusters => clusters(opts).await,
     }
 }

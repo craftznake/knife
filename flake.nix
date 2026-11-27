@@ -3,59 +3,73 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
-    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, flake-utils, rust-overlay }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs {
-          inherit system overlays;
+  outputs =
+    { nixpkgs, rust-overlay, ... }:
+    let
+      systems = [
+        "aarch64-darwin"
+        "x86_64-darwin"
+      ];
+
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
         };
 
-        # Use the latest stable Rust toolchain
-        rustToolchain = pkgs.rust-bin.stable.latest.default.override {
-          extensions = [ 
-          "rust-src"
-          "rustfmt"
-          "clippy"
+      cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+
+      rustToolchain =
+        pkgs:
+        pkgs.rust-bin.stable.latest.minimal.override {
+          extensions = [
+            "rust-src"
+            "rustfmt"
+            "clippy"
+            "rust-analyzer"
           ];
         };
-      in
-      {
-        devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs; [
-            rustToolchain  # Includes cargo, rustc, rustfmt, clippy
-            cargo-insta
-            pkg-config
-            openssl
-            # Development tools
-            git
-            just  # Alternative to make
-            rust-analyzer  # LSP for IDE support
-            bacon  # Cargo watch alternative
-          ];
 
-          shellHook = ''
-            # Set up environment variables
-            export RUST_BACKTRACE=1
-            export RUST_LOG=debug
-          '';
-        };
-
-        # Optional: define packages for building
-        packages.default = pkgs.rustPlatform.buildRustPackage {
+      package =
+        pkgs:
+        pkgs.rustPlatform.buildRustPackage {
           pname = "knife";
-          version = "0.1.0";
+          version = cargoToml.package.version;
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
-
-          buildInputs = with pkgs; [
-            pkg-config
-            openssl
-          ];
         };
-      });
+    in
+    {
+      devShells = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          pkgs = pkgsFor system;
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [
+              (rustToolchain pkgs)
+              pkgs.cargo-insta 
+            ];
+
+            env.RUST_BACKTRACE = "1";
+          };
+        }
+      );
+
+      packages = nixpkgs.lib.genAttrs systems (
+        system: {
+          default = package (pkgsFor system);
+        }
+      );
+
+      formatter = nixpkgs.lib.genAttrs systems (system: (pkgsFor system).nixfmt-tree);
+    };
 }

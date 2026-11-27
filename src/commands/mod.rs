@@ -6,6 +6,7 @@ pub mod jwt;
 pub mod kube;
 pub mod login;
 pub mod logout;
+pub mod picker;
 pub mod profile;
 pub mod prompt;
 pub mod session;

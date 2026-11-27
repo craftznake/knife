@@ -1,15 +1,21 @@
 use std::io::{self, Read};
+use std::process::{Command, Stdio};
 
 use chrono::DateTime;
 
 /// Restore dialoguer's cursor when the picker is interrupted.
 pub fn setup_ctrlc() {
-    if let Err(e) = ctrlc::set_handler(move || {
-        let term = console::Term::stdout();
-        let _ = term.show_cursor();
-    }) {
-        eprintln!("failed to setup ctrl_c handler. {e:?}");
-    }
+    // Set up Ctrl-C handler to restore terminal
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // dialoguer hides the cursor and never restores it on ^C.
+        // https://github.com/console-rs/dialoguer/issues/77
+        let _ = ctrlc::set_handler(|| {
+            let _ = console::Term::stdout().show_cursor();
+            // do this to match the default KnifeError::Cancelled code
+            std::process::exit(130);
+        });
+    });
 }
 
 pub fn token_or_stdin_parser(s: &str) -> Result<String, String> {
@@ -82,4 +88,15 @@ pub fn parse_duration_to_seconds(val: &str) -> Result<i64, String> {
             )),
         }
     }
+}
+
+/// Check if command is installed
+pub fn is_cmd_installed(cmd: &str) -> bool {
+    Command::new("which")
+        .arg(cmd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }

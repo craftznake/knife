@@ -1,74 +1,59 @@
-use clap::Args;
-use dialoguer::FuzzySelect;
+use std::io::IsTerminal;
 
-use crate::aws_profiles::get_sso_profiles;
-use crate::error::KnifeError;
+use clap::Args;
+
+use crate::aws_profiles::{SsoProfile, get_sso_profiles};
+use crate::commands::picker;
+use crate::error::{KnifeError, Result};
 
 /// Open the AWS web console for an SSO profile.
 #[derive(Debug, Args)]
 pub struct ConsoleCommand {
     /// Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
     #[arg(long)]
-    pub profile: Option<String>,
+    pub select: bool,
 }
 
-impl ConsoleCommand {
-    pub fn execute(self) -> crate::error::Result<()> {
-        // Same resolution as the rest of knife: --profile, then the profile
-        // pinned by `knife login` in this shell.
-        let profile: Option<String> = self.profile.or_else(|| std::env::var("AWS_PROFILE").ok());
+pub fn run(arg: &ConsoleCommand) -> Result<()> {
+    if !std::io::stdin().is_terminal() {
+        return Err("stdin is not a TTY".into());
+    };
 
-        let mut profiles = get_sso_profiles()?;
-
-        let sso_profile = match profile {
-            Some(name) => profiles
+    let profiles = get_sso_profiles()?;
+    let sso_profile = match arg.select {
+        true => select_profile(&profiles)?,
+        false => {
+            let name = std::env::var("AWS_PROFILE").map_err(|_| KnifeError::NotFound {
+                    kind: "env",
+                    name: "AWS_PROFILE".to_string(),
+                    hint: Some("AWS_PROFILE is not set, either select using --select or put set the AWS_PROFILE"),
+                })?;
+            // // Same resolution as the rest of knife: --profile, then the profile
+            // // pinned by `knife login` in this shell.
+            profiles
                 .iter()
                 .find(|sso_profile| sso_profile.name == name)
-                .ok_or(format!("failed to get sso_profile {name}"))?,
-            None => {
-                if profiles.is_empty() {
-                    eprintln!("No AWS SSO profiles found in ~/.aws/config");
-                    return Err("Error: No AWS SSO profiles found in ~/.aws/config".into());
-                }
+                .ok_or(format!("failed to get sso_profile {name}"))?
+        }
+    };
 
-                // Set up Ctrl-C handler to restore terminal
-                // Known issue that haven't solved at upstream.
-                // dialoguer try to hide cursor while start the selection, but didn't
-                // add any interrupt intercenption.
-                // https://github.com/console-rs/dialoguer/issues/77
-                if let Err(e) = ctrlc::set_handler(move || {
-                    // Restore terminal state
-                    let term = console::Term::stdout();
-                    let _ = term.show_cursor();
-                }) {
-                    eprintln!("failed to setup ctrl_c handler. {e:?}");
-                };
+    let _ = open::that(format!(
+        "{}#/console?account_id={}&role_name={}",
+        sso_profile.start_url, sso_profile.account_id, sso_profile.role_name
+    ));
+    Ok(())
+}
 
-                profiles.sort_by_key(|p| p.name.clone());
-                // Interactive selection
-                let profile_names: Vec<&str> = profiles.iter().map(|f| f.name.as_str()).collect();
-                let selection = FuzzySelect::new()
-                    .with_prompt("Select AWS SSO profile")
-                    .items(&profile_names)
-                    .default(0)
-                    .interact_opt();
+fn select_profile(profiles: &[SsoProfile]) -> Result<&SsoProfile> {
+    if profiles.is_empty() {
+        eprintln!("No AWS SSO profiles found in ~/.aws/config");
+        return Err("Error: No AWS SSO profiles found in ~/.aws/config".into());
+    }
 
-                match selection {
-                    Ok(Some(idx)) => &profiles[idx],
-
-                    Ok(None) | Err(_) => {
-                        // Restore cursor visibility on exit
-                        eprintln!("\nSelection cancelled");
-                        return Err(KnifeError::Cancelled);
-                    }
-                }
-            }
-        };
-
-        let _ = open::that(format!(
-            "{}#/console?account_id={}&role_name={}",
-            sso_profile.start_url, sso_profile.account_id, sso_profile.role_name
-        ));
-        Ok(())
+    // Interactive selection
+    let profile_names: Vec<&str> = profiles.iter().map(|f| f.name.as_str()).collect();
+    match picker::pick("Select AWS SSO profile", &profile_names, 0)? {
+        Some(idx) => Ok(&profiles[idx]),
+        None => Err(KnifeError::Cancelled),
     }
 }

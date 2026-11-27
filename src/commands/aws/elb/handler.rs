@@ -14,18 +14,18 @@ use aws_sdk_elasticloadbalancingv2::{
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-pub async fn run(cmd: ElbCommand, opts: &GlobalOptions) -> Result<()> {
+pub async fn run(cmd: &ElbCommand, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
-    match cmd.command {
+    match &cmd.command {
         ElbAction::Get(a) => get(a, &client, opts).await,
         ElbAction::Listeners(a) => listeners(a, &client, opts).await,
         ElbAction::Rules(a) => rules(a, &client, opts).await,
     }
 }
 
-async fn get(arg: ElbGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+async fn get(arg: &ElbGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
     tracing::debug!("Searching for ELB...");
-    let name = arg.name.unwrap_or_default();
+    let name = arg.name.to_owned().unwrap_or_default();
 
     let matched_lbs = if arg.exact {
         // For exact search, use the original name (case-sensitive)
@@ -190,7 +190,7 @@ impl LoadBalancerExt for LoadBalancer {
     }
 }
 
-async fn rules(arg: ElbRulesGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+async fn rules(arg: &ElbRulesGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
     {
         // Fetch all rules from the listener
         let rules = client
@@ -494,11 +494,11 @@ impl ActionExt for Action {
         }
     }
 }
-async fn listeners(arg: ElbListenerGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
+async fn listeners(arg: &ElbListenerGet, client: &Client, opts: &GlobalOptions) -> Result<()> {
     {
         let response = client
             .describe_listeners()
-            .set_load_balancer_arn(Some(arg.arn))
+            .set_load_balancer_arn(Some(arg.arn.to_string()))
             .send()
             .await
             .map_err(aws_err("get listener"))?;

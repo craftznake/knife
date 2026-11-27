@@ -1,7 +1,7 @@
 #[cfg(not(unix))]
 compile_error!("knife supports Unix only");
 
-use crate::error::KnifeError;
+use crate::{commands::utils::setup_ctrlc, error::KnifeError};
 use args::{Command, KnifeArgs};
 use clap::{CommandFactory, Parser};
 
@@ -21,6 +21,7 @@ mod shells;
 
 pub async fn run() -> std::process::ExitCode {
     reset_sigpipe();
+    setup_ctrlc();
 
     clap_complete::CompleteEnv::with_factory(KnifeArgs::command)
         .bin("knife")

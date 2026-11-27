@@ -47,3 +47,9 @@ insta = "1"
 expect_used = "warn"
 unwrap_used = "warn"
 upper_case_acronyms = "warn"
+
+[profile.dev]
+incremental = false
+
+[profile.dev.package."*"]
+debug = false

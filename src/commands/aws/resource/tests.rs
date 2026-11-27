@@ -36,13 +36,15 @@ fn ec2_search(args: &[&str]) -> Result<SearchArg, KnifeError> {
     let crate::args::Command::Aws(aws) = parse(args).command else {
         panic!("expected AWS")
     };
-    let AwsSubCommand::Ec2(ec2) = aws.command else {
+    let AwsSubCommand::SdkConfigured(crate::commands::aws::arg::ConfiguredCommand::Ec2(ec2)) =
+        aws.command
+    else {
         panic!("expected ec2")
     };
     let Ec2Action::Get(get) = ec2.command else {
         panic!("expected ec2 get")
     };
-    SearchArg::try_from(get)
+    SearchArg::try_from(&get)
 }
 
 #[test]
@@ -83,7 +85,6 @@ fn canonical_resource_paths_parse() {
         vec!["knife", "aws", "eks", "clusters"],
         vec!["knife", "aws", "ssm", "start", "i-12345678"],
         vec!["knife", "aws", "console", "--profile", "dev"],
-        vec!["knife", "login", "grab-stg", "--no-shell"],
         vec!["knife", "logout"],
     ] {
         parse(&args);

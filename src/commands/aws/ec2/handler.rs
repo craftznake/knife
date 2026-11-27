@@ -13,15 +13,15 @@ use std::collections::HashMap;
 use std::io::Write;
 use tokio::time::{Duration, Instant, interval};
 
-pub async fn run(cmd: Ec2Command, opts: &GlobalOptions) -> Result<()> {
-    match cmd.command {
+pub async fn run(cmd: &Ec2Command, opts: &GlobalOptions) -> Result<()> {
+    match &cmd.command {
         Ec2Action::Get(a) => get(a, opts).await,
         Ec2Action::Describe(a) => describe(a, opts).await,
         Ec2Action::Terminate(a) => terminate(a, opts).await,
     }
 }
 
-async fn get(arg: Ec2Get, opts: &GlobalOptions) -> Result<()> {
+async fn get(arg: &Ec2Get, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
     let search = SearchArg::try_from(arg)?;
     tracing::debug!("Searching for EC2 instances...");
@@ -232,7 +232,7 @@ impl InstanceExt for Instance {
     }
 }
 
-async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn describe(arg: &Ec2Describe, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     let instance =
         get_instance_by_id(&client, &arg.id)
@@ -254,7 +254,7 @@ async fn describe(arg: Ec2Describe, opts: &GlobalOptions) -> crate::error::Resul
     Ok(())
 }
 
-async fn terminate(arg: Ec2Terminate, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn terminate(arg: &Ec2Terminate, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     // Fetch instance details
     eprintln!("Fetching instance details for {}...", arg.id);

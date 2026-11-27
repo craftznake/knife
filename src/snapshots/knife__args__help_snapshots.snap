@@ -1,6 +1,5 @@
 ---
 source: src/args.rs
-assertion_line: 161
 expression: out
 ---
 ===== knife
@@ -1045,11 +1044,14 @@ Options:
           
           [default: table]
 
-      --profile <PROFILE>
+      --select
           Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
 
   -r, --region <REGION>
           AWS region context for AWS service operations
+
+  -p, --profile <PROFILE>
+          AWS profile used for authentication
 
   -v, --verbose...
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
@@ -1350,24 +1352,25 @@ Arguments:
 ===== knife login
 Log in with an AWS SSO profile and pin it (plus its kube context) to a shell
 
-Usage: login [OPTIONS] [ALIAS]
+Usage: login [OPTIONS] [PROFILE]
 
 Arguments:
-  [ALIAS]
-          Alias as a positional argument (e.g. `knife login grab-stg`)
+  [PROFILE]
+          Profile to log in with (e.g. grab-stg-mesh) or an alias name.
+          
+          The owning alias is inferred from the profile, so `knife login grab-stg-mesh` is enough.
 
 Options:
   -a, --alias <ALIAS>
-          Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg)
+          Alias whose split AWS config and kubeconfig should be pinned (e.g. grab-stg).
+          
+          Only needed to scope the profile list; the alias is normally inferred from the profile's config file.
 
       --profile <PROFILE>
           Profile name inside the alias config (if not provided, shows selection)
 
       --context <CONTEXT>
           Kubernetes context to pin from the alias kubeconfig
-
-      --no-shell
-          Print the pinned environment as JSON instead of spawning a shell
 
       --shell <PATH>
           Shell to spawn (defaults to $SHELL)
@@ -1379,7 +1382,7 @@ Options:
           Increase log detail (-v debug, -vv trace). Also: KNIFE_LOG=knife=debug
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
 ===== knife logout
 Log out of the current AWS SSO session

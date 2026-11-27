@@ -74,16 +74,26 @@ calling AWS.
 to the current pane by spawning a shell (aws-vault style):
 
 ```bash
-knife login                                  # pick alias, then profile
-knife login grab-stg                         # pick profile within alias
-knife login --alias grab-stg --profile grab-stg-mesh
-knife login grab-stg --context <kube-context> # pin a non-default context
+knife login                    # pick from every profile, alias comes along
+knife login grab-stg-mesh      # profile; its alias is inferred
+knife login grab-stg           # profile `grab-stg`, else alias fallback
+knife login grab               # unambiguous prefix is enough
+knife login --alias grab-stg   # scope the picker to one alias
+# pin a non-default kube context
+knife login grab-stg-mesh --context <kube-context>
 ```
+
+Profile names complete from `~/.aws/conf.d/*.conf` (offline), so
+`knife login grab-stg<Tab>` works without touching AWS.
 
 What it does:
 
-1. Resolves the alias from `--alias`/the positional argument, the profile's
-   owning alias file, or an interactive picker.
+1. Resolves the profile: an exact profile name beats an alias of the same
+   name, an unambiguous prefix is accepted, and anything else opens one
+   picker over every profile (labelled with its alias and account). `--alias`
+   scopes that picker, and `--profile` is equivalent to the positional. The
+   alias is taken from the profile's config file, so it never has to be typed
+   twice.
 2. Checks `~/.aws/sso/cache` for an unexpired access token for that profile.
    If one exists, the browser round trip is skipped; otherwise it runs
    `aws sso login --profile <name>` with `AWS_CONFIG_FILE` set to the alias file.
@@ -96,7 +106,7 @@ What it does:
    | `AWS_CONFIG_FILE` | `~/.aws/conf.d/<alias>.conf` |
    | `AWS_PROFILE` | selected profile |
    | `AWS_REGION` / `AWS_DEFAULT_REGION` | profile/alias region |
-   | `KUBECONFIG` | `~/.kube/conf.d/<alias>.yaml` |
+   | `KUBECONFIG` | `~/.knife/sessions/<id>.kubeconfig` (copy of the alias file) |
    | `KNIFE_ALIAS` | alias name |
    | `KNIFE_SESSION_ID` | session id |
 
@@ -111,9 +121,11 @@ session keeps running; exit the shell to end it. Everything inside it — `knife
 kubeconfig. Starship's `[aws]` module shows the profile because it reads
 `AWS_PROFILE`.
 
-`--context` does not edit the alias kubeconfig. Knife writes a private copy to
-`~/.knife/sessions/<id>.kubeconfig` with `current-context` changed, so two panes
-can use different clusters from the same alias.
+Every session gets its own kubeconfig copy at
+`~/.knife/sessions/<id>.kubeconfig`, pre-pointed at `--context` (or the alias
+file's own `current-context`). `knife kube use` and `knife kube ns` edit that
+copy, so two panes can sit on different clusters of the same alias, and
+`~/.kube/conf.d` is a read-only registry for knife.
 
 Non-interactive use stays scriptable: when stdin is not a TTY (or with
 `--no-shell`) knife prints the resolved alias/profile/region/paths as JSON
@@ -191,10 +203,10 @@ matches the active profile's `sso_account_id` (or `role_arn` account). Local
 contexts without an ARN account are kept. Use `knife kube ls --all` to see
 every context in the file.
 
-`knife kube use` edits the active kubeconfig. If the session was started with
-`--context`, that is the private `~/.knife/sessions/<id>.kubeconfig`, so the
-alias file stays untouched. Starship reads the same file on every prompt, so
-the cluster/context/namespace segment updates immediately.
+`knife kube use` edits the active kubeconfig, which inside a session is always
+the private `~/.knife/sessions/<id>.kubeconfig`; the alias file stays untouched.
+Starship reads the same file on every prompt, so the
+cluster/context/namespace segment updates immediately.
 
 There is no shared "last alias/profile" state file: the context lives in the
 environment of the pane that logged in. Pass `--alias`/`--profile` for one-off

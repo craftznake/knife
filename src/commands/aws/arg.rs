@@ -1,7 +1,6 @@
 use crate::commands::aws::{
     asg::arg::AsgCommand, console::ConsoleCommand, ec2::arg::Ec2Command, eks::EksCommand,
     elb::arg::ElbCommand, route53::arg::Route53Command, ssm::arg::SsmCommand,
-    whoami::WhoAmICommand,
 };
 use aws_config::SdkConfig;
 use clap::{Args, Subcommand, ValueEnum};
@@ -28,10 +27,22 @@ pub struct AwsCommand {
     pub command: AwsSubCommand,
 }
 
-/// AWS services. Each one owns the actions it supports.
+/// AWS services and utilities.
 #[derive(Debug, Subcommand)]
 #[command(rename_all = "kebab-case")]
 pub enum AwsSubCommand {
+    /// AWS services that require SDK configuration.
+    #[command(flatten)]
+    SdkConfigured(ConfiguredCommand),
+
+    /// AWS services that doesn't require SDK configuration.
+    #[command(flatten)]
+    SdkNonConfigured(NonConfiguredCommand),
+}
+
+#[derive(Debug, Subcommand)]
+#[command(rename_all = "kebab-case")]
+pub enum ConfiguredCommand {
     /// EC2 instances.
     Ec2(Ec2Command),
     /// Elastic Load Balancing.
@@ -45,7 +56,12 @@ pub enum AwsSubCommand {
     /// Systems Manager sessions.
     Ssm(SsmCommand),
     /// Describe the currently authenticated user.
-    Whoami(WhoAmICommand),
+    Whoami,
+}
+
+#[derive(Debug, Subcommand)]
+#[command(rename_all = "kebab-case")]
+pub enum NonConfiguredCommand {
     /// Open the AWS web console.
     Console(ConsoleCommand),
 }

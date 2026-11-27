@@ -1,12 +1,11 @@
 use chrono::{Local, TimeZone};
 use comfy_table::{Cell, ContentArrangement, ContentLineStyle, LineStyle, Table, TableStyle};
-use dialoguer::FuzzySelect;
 use std::{collections::HashSet, io::IsTerminal};
 
 use crate::{
     commands::{
+        picker,
         session::arg::{Ls, SessionCommand, SessionSubCommand, Switch},
-        utils::setup_ctrlc,
     },
     error::{KnifeError, Result},
 };
@@ -39,7 +38,6 @@ pub fn run(cmd: SessionCommand) -> Result<()> {
             if !std::io::stdin().is_terminal() {
                 return Err("`knife session switch` requires a TTY".into());
             }
-            setup_ctrlc();
 
             let candidates: Vec<HcSession> = sessions
                 .iter()
@@ -146,19 +144,11 @@ fn pick(candidates: &[HcSession]) -> Result<String> {
             )
         })
         .collect();
-    let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
 
-    match FuzzySelect::new()
-        .with_prompt("Switch to session")
-        .items(&label_refs)
-        .default(0)
-        .interact_opt()
-    {
+    match picker::pick("Switch to session", &labels, 0) {
         Ok(Some(index)) => Ok(candidates[index].hc_address.to_string()),
-        Ok(None) | Err(_) => {
-            eprintln!("\nSelection cancelled");
-            Err(KnifeError::Cancelled)
-        }
+        Ok(None) => Err(KnifeError::Cancelled),
+        Err(e) => Err(e),
     }
 }
 

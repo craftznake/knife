@@ -12,15 +12,15 @@ use crate::commands::aws::{
 use crate::error::KnifeError;
 use crate::{commands::aws::error::aws_err, error::Result};
 
-pub async fn run(cmd: Route53Command, opts: &GlobalOptions) -> Result<()> {
-    match cmd.command {
+pub async fn run(cmd: &Route53Command, opts: &GlobalOptions) -> Result<()> {
+    match &cmd.command {
         Route53Action::Get(a) => get(a, opts).await,
     }
 }
 
-async fn get(arg: Route53Get, opts: &GlobalOptions) -> Result<()> {
+async fn get(arg: &Route53Get, opts: &GlobalOptions) -> Result<()> {
     let client = &Client::new(&opts.sdk_config);
-    let dns_name = arg.domain;
+    let dns_name = arg.domain.to_owned();
     // Basic domain validation
     if dns_name.is_empty() || !dns_name.contains('.') {
         return Err("Error: Invalid domain format. Please provide a valid domain name.".into());

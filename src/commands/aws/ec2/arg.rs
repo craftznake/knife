@@ -131,10 +131,10 @@ fn parse_selector(value: &str) -> Result<String, String> {
     }
 }
 
-impl TryFrom<Ec2Get> for SearchArg {
+impl TryFrom<&Ec2Get> for SearchArg {
     type Error = KnifeError;
 
-    fn try_from(args: Ec2Get) -> Result<Self, KnifeError> {
+    fn try_from(args: &Ec2Get) -> Result<Self, KnifeError> {
         let invalid = |msg: String| KnifeError::InvalidInput(msg);
         if !args.state.is_empty() && (args.private_ip.is_some() || args.public_ip.is_some()) {
             return Err(invalid(
@@ -143,7 +143,7 @@ impl TryFrom<Ec2Get> for SearchArg {
         }
 
         let (mut name, mut instance_id) = (None, None);
-        for pair in args.selector.unwrap_or_default() {
+        for pair in args.selector.iter().flatten() {
             let (key, value) = pair
                 .split_once('=')
                 .filter(|(_, value)| !value.is_empty())
@@ -160,7 +160,7 @@ impl TryFrom<Ec2Get> for SearchArg {
         }
 
         // A bare identifier is an instance id when it looks like one, else a name.
-        if let Some(identifier) = args.identifier {
+        if let Some(identifier) = args.identifier.to_owned() {
             if identifier.starts_with("i-") {
                 instance_id = instance_id.or(Some(identifier));
             } else {
@@ -169,11 +169,11 @@ impl TryFrom<Ec2Get> for SearchArg {
         }
 
         let search = SearchArg {
-            private_ip: args.private_ip,
-            public_ip: args.public_ip,
+            private_ip: args.private_ip.to_owned(),
+            public_ip: args.public_ip.to_owned(),
             instance_id,
             name,
-            state: args.state,
+            state: args.state.to_owned(),
         };
         if search.name.is_none()
             && search.private_ip.is_none()

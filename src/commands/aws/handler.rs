@@ -2,13 +2,14 @@ use crate::{
     commands::{
         AwsCommand,
         aws::{
-            arg::{AwsSubCommand, GlobalOptions},
+            arg::{AwsSubCommand, ConfiguredCommand, GlobalOptions, NonConfiguredCommand},
             asg::{self, arg::AsgAction},
-            ec2,
-            ec2::arg::Ec2Action,
+            console,
+            ec2::{self, arg::Ec2Action},
             eks,
             elb::{self, arg::ElbAction},
             route53::{self, arg::Route53Action},
+            ssm, whoami,
         },
     },
     error::{KnifeError, Result},
@@ -22,61 +23,63 @@ pub async fn run(cmd: AwsCommand) -> Result<()> {
         profile,
         command,
     } = cmd;
-    let recent = recent_target(&command);
-
-    let sdk_config = load_sdk_config(&region, &profile).await?;
-    let opts = GlobalOptions {
-        sdk_config: sdk_config.clone(),
-        output_format,
-    };
 
     match command {
-        AwsSubCommand::Ec2(c) => ec2::run(c, &opts).await?,
-        AwsSubCommand::Elb(c) => elb::run(c, &opts).await?,
-        AwsSubCommand::Asg(c) => asg::run(c, &opts).await?,
-        AwsSubCommand::Route53(c) => route53::run(c, &opts).await?,
-        AwsSubCommand::Eks(c) => eks::run(c, &opts).await?,
-        AwsSubCommand::Ssm(c) => c.execute(&opts).await?,
-        AwsSubCommand::Whoami(c) => c.execute(&opts).await?,
-        AwsSubCommand::Console(c) => c.execute()?,
-    }
-
-    if let Some((resource, identifier)) = recent {
-        let active_profile = profile
-            .or_else(|| std::env::var("AWS_PROFILE").ok())
-            .unwrap_or_else(|| "default".to_string());
-        if let Some(account_id) = account_id(&sdk_config).await {
-            crate::recents::record(&active_profile, &account_id, resource, &identifier);
+        AwsSubCommand::SdkNonConfigured(command) => match command {
+            NonConfiguredCommand::Console(c) => console::run(&c)?,
+        },
+        AwsSubCommand::SdkConfigured(command) => {
+            let recent = recent_target(&command);
+            let sdk_config = load_sdk_config(&region, &profile).await?;
+            let opts = GlobalOptions {
+                sdk_config: sdk_config.clone(),
+                output_format,
+            };
+            match command {
+                ConfiguredCommand::Ec2(c) => ec2::run(&c, &opts).await?,
+                ConfiguredCommand::Elb(c) => elb::run(&c, &opts).await?,
+                ConfiguredCommand::Asg(c) => asg::run(&c, &opts).await?,
+                ConfiguredCommand::Route53(c) => route53::run(&c, &opts).await?,
+                ConfiguredCommand::Eks(c) => eks::run(&c, &opts).await?,
+                ConfiguredCommand::Ssm(c) => ssm::run(&c, &opts).await?,
+                ConfiguredCommand::Whoami => whoami::run(&opts).await?,
+            }
+            if let Some((resource, identifier)) = recent {
+                let active_profile = profile
+                    .or_else(|| std::env::var("AWS_PROFILE").ok())
+                    .unwrap_or_else(|| "default".to_string());
+                if let Some(account_id) = account_id(&sdk_config).await {
+                    crate::recents::record(&active_profile, &account_id, resource, &identifier);
+                }
+            }
         }
     }
+
     Ok(())
 }
 
 /// The resource a successful command looked at, remembered for completion.
-fn recent_target(command: &AwsSubCommand) -> Option<(&'static str, String)> {
+fn recent_target(command: &ConfiguredCommand) -> Option<(&'static str, String)> {
     match command {
-        AwsSubCommand::Ec2(c) => match &c.command {
+        ConfiguredCommand::Ec2(c) => match &c.command {
             Ec2Action::Get(a) => a.identifier.clone().map(|id| ("ec2", id)),
             Ec2Action::Describe(_) | Ec2Action::Terminate(_) => None,
         },
-        AwsSubCommand::Elb(c) => match &c.command {
+        ConfiguredCommand::Elb(c) => match &c.command {
             ElbAction::Get(a) => a.name.clone().map(|name| ("elb", name)),
             ElbAction::Listeners(a) => Some(("elb-listeners", a.arn.clone())),
             ElbAction::Rules(a) => Some(("elb-rules", a.arn.clone())),
         },
-        AwsSubCommand::Asg(c) => match &c.command {
+        ConfiguredCommand::Asg(c) => match &c.command {
             AsgAction::Get(a) => Some(("asg", a.name.clone())),
             AsgAction::Scale(a) => Some(("asg", a.name.clone())),
             AsgAction::Attach(a) => Some(("asg", a.name.clone())),
             AsgAction::Detach(a) => Some(("asg", a.name.clone())),
         },
-        AwsSubCommand::Route53(c) => match &c.command {
+        ConfiguredCommand::Route53(c) => match &c.command {
             Route53Action::Get(a) => Some(("route53", a.domain.clone())),
         },
-        AwsSubCommand::Eks(_)
-        | AwsSubCommand::Ssm(_)
-        | AwsSubCommand::Whoami(_)
-        | AwsSubCommand::Console(_) => None,
+        _ => None,
     }
 }
 

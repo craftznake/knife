@@ -11,8 +11,8 @@ use crate::commands::aws::error::aws_err;
 use crate::error::{AwsErrorKind, KnifeError, Result};
 use aws_sdk_autoscaling::{Client, types::AutoScalingGroup};
 
-pub async fn run(cmd: AsgCommand, opts: &GlobalOptions) -> Result<()> {
-    match cmd.command {
+pub async fn run(cmd: &AsgCommand, opts: &GlobalOptions) -> Result<()> {
+    match &cmd.command {
         AsgAction::Get(a) => get(a, opts).await,
         AsgAction::Scale(a) => scale(a, opts).await,
         AsgAction::Attach(a) => attach(a, opts).await,
@@ -20,7 +20,7 @@ pub async fn run(cmd: AsgCommand, opts: &GlobalOptions) -> Result<()> {
     }
 }
 
-async fn get(arg: AsgGet, opts: &GlobalOptions) -> Result<()> {
+async fn get(arg: &AsgGet, opts: &GlobalOptions) -> Result<()> {
     let client = Client::new(&opts.sdk_config);
     match get_asg_details(&client, &arg.name, opts.long()).await {
         Ok(asg) => {
@@ -31,7 +31,7 @@ async fn get(arg: AsgGet, opts: &GlobalOptions) -> Result<()> {
     }
 }
 
-async fn scale(arg: AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn scale(arg: &AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     if arg.name.is_empty() {
         return Err("Error: Invalid ASG name.".into());
@@ -112,12 +112,12 @@ async fn scale(arg: AsgScale, opts: &GlobalOptions) -> crate::error::Result<()> 
     Ok(())
 }
 
-async fn detach(arg: AsgDetach, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn detach(arg: &AsgDetach, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     let response = client
         .detach_instances()
-        .set_instance_ids(Some(arg.ids))
-        .set_auto_scaling_group_name(Some(arg.name))
+        .set_instance_ids(Some(arg.ids.to_owned()))
+        .set_auto_scaling_group_name(Some(arg.name.to_owned()))
         .should_decrement_desired_capacity(!arg.replace)
         .send()
         .await
@@ -161,12 +161,12 @@ async fn detach(arg: AsgDetach, opts: &GlobalOptions) -> crate::error::Result<()
     Ok(())
 }
 
-async fn attach(arg: AsgAttach, opts: &GlobalOptions) -> crate::error::Result<()> {
+async fn attach(arg: &AsgAttach, opts: &GlobalOptions) -> crate::error::Result<()> {
     let client = Client::new(&opts.sdk_config);
     client
         .attach_instances()
-        .set_instance_ids(Some(arg.ids))
-        .set_auto_scaling_group_name(Some(arg.name))
+        .set_instance_ids(Some(arg.ids.to_owned()))
+        .set_auto_scaling_group_name(Some(arg.name.to_owned()))
         .send()
         .await
         .map_err(aws_err("attach instances"))?;

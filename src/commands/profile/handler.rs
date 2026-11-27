@@ -5,8 +5,8 @@ use std::{fs, io::IsTerminal, process::Command};
 use crate::{
     aliases, aws_profiles,
     commands::{
+        picker,
         profile::arg::{Add, Ls, ProfileCommand, ProfileSubCommand},
-        utils::setup_ctrlc,
     },
     error::{KnifeError, Result},
 };
@@ -153,28 +153,20 @@ fn select_or_create_alias() -> Result<String> {
         return Err("no alias given and stdin is not a TTY; pass --alias".into());
     }
 
-    let mut items: Vec<String> = aliases::list()
+    let mut labels: Vec<String> = aliases::list()
         .into_iter()
         .map(|alias| alias.name)
         .collect();
-    items.push(NEW.to_string());
-    let labels: Vec<&str> = items.iter().map(String::as_str).collect();
-
-    setup_ctrlc();
-    let selection = dialoguer::FuzzySelect::new()
-        .with_prompt("Alias to add the profile to")
-        .items(&labels)
-        .default(0)
-        .interact_opt();
-    let index = match selection {
-        Ok(Some(index)) => index,
-        Ok(None) | Err(_) => {
-            eprintln!("\nSelection cancelled");
+    labels.push(NEW.to_string());
+    let index = match picker::pick("Alias to add the profile to", &labels, 0)? {
+        Some(index) => index,
+        None => {
             return Err(KnifeError::Cancelled);
         }
     };
-    if items[index] != NEW {
-        return Ok(items[index].clone());
+
+    if labels[index] != NEW {
+        return Ok(labels[index].clone());
     }
 
     let name: String = dialoguer::Input::new()

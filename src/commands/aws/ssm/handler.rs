@@ -12,17 +12,15 @@ use crate::commands::aws::{
     ssm::arg::{SsmCommand, SsmSubCommand, StartArg},
 };
 
-impl SsmCommand {
-    pub async fn execute(self, opts: &GlobalOptions) -> crate::error::Result<()> {
-        let client = Client::new(&opts.sdk_config);
-        match self.command {
-            SsmSubCommand::Start(args) => args.execute(&client, opts).await,
-        }
+pub async fn run(arg: &SsmCommand, opts: &GlobalOptions) -> crate::error::Result<()> {
+    let client = Client::new(&opts.sdk_config);
+    match &arg.command {
+        SsmSubCommand::Start(args) => args.execute(&client, opts).await,
     }
 }
 
 impl StartArg {
-    async fn execute(self, client: &Client, opts: &GlobalOptions) -> crate::error::Result<()> {
+    async fn execute(&self, client: &Client, opts: &GlobalOptions) -> crate::error::Result<()> {
         let instance_id = &self.id;
         if instance_id.is_empty() {
             return Err("Error: Invalid instance ARN.".into());

@@ -40,6 +40,7 @@ pub fn get_sso_profiles() -> Result<Vec<SsoProfile>> {
 }
 
 /// Get all SSO profiles from a specific config file using the INI parser.
+/// This sorted the profiles based on profile name before return
 ///
 /// Returns profiles that have `sso_start_url` or `sso_session` configured.
 pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>> {
@@ -100,7 +101,115 @@ pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>> {
         });
     }
 
+    sso_profiles.sort_by_key(|p| p.name.clone());
     Ok(sso_profiles)
+}
+
+/// One profile plus the alias that owns it.
+///
+/// `knife login` needs the alias to pick the split config and kubeconfig, but
+/// the profile name is what people type, so this is the unit both the picker
+/// and shell completion work with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasProfile {
+    pub name: String,
+    pub alias: String,
+    /// `~/.aws/conf.d/<alias>.conf` (or the legacy `~/.aws/config`).
+    pub config: PathBuf,
+    pub account: Option<String>,
+    pub role: Option<String>,
+    pub region: Option<String>,
+}
+
+/// Every SSO profile in the given aliases, sorted by profile then alias.
+///
+/// Pure over its input so the picker and the tests share one ordering.
+pub fn sso_profiles_by_alias(aliases: &[crate::aliases::Alias]) -> Vec<AliasProfile> {
+    let mut profiles: Vec<AliasProfile> = aliases
+        .iter()
+        .filter_map(|alias| alias.aws_config.as_ref().map(|config| (alias, config)))
+        .flat_map(|(alias, config)| {
+            let alias = alias.name.clone();
+            sso_profiles_from(config)
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |profile| AliasProfile {
+                    name: profile.name,
+                    alias: alias.clone(),
+                    config: config.clone(),
+                    account: Some(profile.account_id).filter(|id| id != "unknown"),
+                    role: Some(profile.role_name).filter(|role| role != "unknown"),
+                    region: profile.region,
+                })
+        })
+        .collect();
+    profiles.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.alias.cmp(&b.alias)));
+    profiles
+}
+
+/// Every SSO profile registered under the alias directories.
+pub fn sso_profiles_across_aliases() -> Vec<AliasProfile> {
+    sso_profiles_by_alias(&crate::aliases::list())
+}
+
+/// Shell completion for profile names across every alias config.
+///
+/// Offline on purpose: reads `conf.d/*.conf` only, so completion never starts
+/// an SSO round trip.
+pub fn profile_completer() -> clap_complete::ArgValueCompleter {
+    clap_complete::ArgValueCompleter::new(|current: &std::ffi::OsStr| {
+        use clap_complete::engine::CompletionCandidate;
+
+        let current = current.to_string_lossy();
+        profile_candidates(sso_profiles_across_aliases(), &current)
+            .into_iter()
+            .map(|(name, help)| CompletionCandidate::new(name).help(Some(help.into())))
+            .collect()
+    })
+}
+
+/// Completion for `knife login`'s positional: profiles first, then aliases.
+pub fn target_completer() -> clap_complete::ArgValueCompleter {
+    clap_complete::ArgValueCompleter::new(|current: &std::ffi::OsStr| {
+        use clap_complete::engine::CompletionCandidate;
+
+        let current = current.to_string_lossy();
+        let mut seen = std::collections::HashSet::new();
+        let mut candidates: Vec<CompletionCandidate> =
+            profile_candidates(sso_profiles_across_aliases(), &current)
+                .into_iter()
+                .filter(|(name, _)| seen.insert(name.clone()))
+                .map(|(name, help)| CompletionCandidate::new(name).help(Some(help.into())))
+                .collect();
+        for alias in crate::aliases::list() {
+            if alias.has_aws_config()
+                && alias.name.starts_with(current.as_ref())
+                && seen.insert(alias.name.clone())
+            {
+                candidates.push(CompletionCandidate::new(alias.name).help(Some("alias".into())));
+            }
+        }
+        candidates
+    })
+}
+
+/// `(profile, "alias · account")` pairs whose name starts with `prefix`.
+///
+/// Deduplicated by profile name: two aliases may declare the same profile.
+fn profile_candidates(profiles: Vec<AliasProfile>, prefix: &str) -> Vec<(String, String)> {
+    let mut seen = std::collections::HashSet::new();
+    profiles
+        .into_iter()
+        .filter(|profile| profile.name.starts_with(prefix))
+        .filter(|profile| seen.insert(profile.name.clone()))
+        .map(|profile| {
+            let help = match &profile.account {
+                Some(account) => format!("{} · {account}", profile.alias),
+                None => profile.alias.clone(),
+            };
+            (profile.name, help)
+        })
+        .collect()
 }
 
 /// Account ID of the profile pinned in the current shell.
@@ -312,6 +421,88 @@ region = ap-southeast-1
         assert_eq!(profile_account_id_from(&path, "nope"), None);
 
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn profiles_across_aliases_carry_their_owner() {
+        let grab = temp_config("grab");
+        let dr = temp_config("dr");
+        fs::write(
+            &grab,
+            r#"
+[profile grab-stg]
+sso_session = grab
+sso_account_id = 111111111111
+sso_role_name = Admin
+sso_region = ap-southeast-1
+
+[profile grab-stg-mesh]
+sso_session = grab
+sso_account_id = 111111111111
+sso_role_name = Mesh
+sso_region = ap-southeast-1
+"#,
+        )
+        .unwrap();
+        fs::write(
+            &dr,
+            r#"
+[profile dr]
+sso_start_url = https://example.awsapps.com/start
+sso_account_id = 222222222222
+sso_role_name = Admin
+sso_region = us-east-1
+"#,
+        )
+        .unwrap();
+
+        let aliases = vec![
+            crate::aliases::Alias {
+                name: "grab-stg".into(),
+                aws_config: Some(grab.clone()),
+                kubeconfig: None,
+            },
+            crate::aliases::Alias {
+                name: "dr".into(),
+                aws_config: Some(dr.clone()),
+                kubeconfig: None,
+            },
+        ];
+
+        let profiles = sso_profiles_by_alias(&aliases);
+        let names: Vec<(&str, &str)> = profiles
+            .iter()
+            .map(|profile| (profile.name.as_str(), profile.alias.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("dr", "dr"),
+                ("grab-stg", "grab-stg"),
+                ("grab-stg-mesh", "grab-stg")
+            ]
+        );
+        assert_eq!(profiles[0].account.as_deref(), Some("222222222222"));
+        assert_eq!(profiles[0].config, dr);
+        assert_eq!(profiles[1].role.as_deref(), Some("Admin"));
+
+        let candidates = profile_candidates(profiles, "grab-stg");
+        assert_eq!(
+            candidates,
+            vec![
+                (
+                    "grab-stg".to_string(),
+                    "grab-stg · 111111111111".to_string()
+                ),
+                (
+                    "grab-stg-mesh".to_string(),
+                    "grab-stg · 111111111111".to_string()
+                )
+            ]
+        );
+
+        let _ = fs::remove_file(grab);
+        let _ = fs::remove_file(dr);
     }
 
     #[test]
