@@ -2,13 +2,14 @@ use clap::Args;
 
 #[derive(Debug, Args, Default)]
 pub struct LoginCommand {
-    /// Profile to log in with (e.g. grab-stg-mesh) or an alias name.
+    /// Profile to log in with (e.g. grab-stg-mesh).
     ///
     /// The owning alias is inferred from the profile, so
-    /// `knife login grab-stg-mesh` is enough.
+    /// `knife login grab-stg-mesh` is enough. Omit it to pick from every
+    /// profile; unlike a picker, a name is matched exactly.
     #[arg(
         value_name = "PROFILE",
-        add = crate::aws_profiles::target_completer()
+        add = crate::aws_profiles::profile_completer()
     )]
     pub target: Option<String>,
     /// Kubernetes context to pin from the alias kubeconfig

@@ -75,9 +75,7 @@ to the current pane by spawning a shell (aws-vault style):
 
 ```bash
 knife login                    # pick from every profile, alias comes along
-knife login grab-stg-mesh      # profile; its alias is inferred
-knife login grab-stg           # profile `grab-stg`, else alias fallback
-knife login grab               # unambiguous prefix is enough
+knife login grab-stg-mesh      # exact profile name; its alias is inferred
 # pin a non-default kube context
 knife login grab-stg-mesh --context <kube-context>
 ```
@@ -87,12 +85,11 @@ Profile names complete from `~/.aws/conf.d/*.conf` (offline), so
 
 What it does:
 
-1. Resolves the profile: an exact profile name beats an alias of the same
-   name, an unambiguous prefix is accepted, and anything else opens one
-   picker over every profile (labelled with its alias and account). `--alias`
-   scopes that picker, and `--profile` is equivalent to the positional. The
-   alias is taken from the profile's config file, so it never has to be typed
-   twice.
+1. Resolves the profile: with a name it is looked up exactly (there is no
+   prefix or alias fallback, and an unknown name is an error), without one it
+   opens a single picker over every profile from every alias, labelled with
+   the alias and account. The alias is taken from the profile's config file,
+   so it never has to be typed twice.
 2. Checks `~/.aws/sso/cache` for an unexpired access token for that profile.
    If one exists, the browser round trip is skipped; otherwise it runs
    `aws sso login --profile <name>` with `AWS_CONFIG_FILE` set to the alias file.
@@ -126,13 +123,13 @@ file's own `current-context`). `knife kube use` and `knife kube ns` edit that
 copy, so two panes can sit on different clusters of the same alias, and
 `~/.kube/conf.d` is a read-only registry for knife.
 
-Non-interactive use stays scriptable: when stdin is not a TTY (or with
-`--no-shell`) knife prints the resolved alias/profile/region/paths as JSON
-instead of execing a shell.
+`knife login` always finishes by `exec`ing a shell; to inspect the pinned
+context without a shell use `knife prompt` (one line, `--format`/`--field`
+template), and for scripted state use `knife session ls --json`.
 
 ```bash
-knife login grab-stg-mesh --no-shell         # alias/profile/region as JSON
 knife login grab-stg-mesh --shell zsh
+knife prompt                                # alias/profile/region/account/context
 knife session ls                            # live pinned sessions
 knife session ls --json                     # machine-readable
 ```

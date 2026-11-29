@@ -30,7 +30,10 @@ impl LoginCommand {
             );
         }
 
-        let (alias, profile) = aws_profiles::resolve_profile(self.target.as_deref())?;
+        let resolved = aws_profiles::resolve_profile(self.target.as_deref())?;
+        let alias = resolved.alias;
+        let profile = resolved.name;
+
         let config_path = alias.aws_config.clone().ok_or_else(|| {
             format!(
                 "alias '{}' has no AWS config file (expected {})",

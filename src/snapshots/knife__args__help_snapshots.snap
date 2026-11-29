@@ -1045,7 +1045,7 @@ Options:
           [default: table]
 
       --select
-          Profile name (if not provided, uses AWS_PROFILE or asks you to pick one)
+          Ask which profile to open instead of using AWS_PROFILE
 
   -r, --region <REGION>
           AWS region context for AWS service operations
@@ -1356,9 +1356,9 @@ Usage: login [OPTIONS] [PROFILE]
 
 Arguments:
   [PROFILE]
-          Profile to log in with (e.g. grab-stg-mesh) or an alias name.
+          Profile to log in with (e.g. grab-stg-mesh).
           
-          The owning alias is inferred from the profile, so `knife login grab-stg-mesh` is enough.
+          The owning alias is inferred from the profile, so `knife login grab-stg-mesh` is enough. Omit it to pick from every profile; unlike a picker, a name is matched exactly.
 
 Options:
       --context <CONTEXT>
