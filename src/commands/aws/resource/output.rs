@@ -12,6 +12,7 @@ pub enum ResourceKind {
     ElbListeners,
     ElbRules,
     Route53,
+    EksCluster,
 }
 
 /// Render `value` for the terminal; tables wrap to fit the current terminal width.
@@ -78,6 +79,7 @@ fn render_table(
         ResourceKind::ElbRules if wide => &["PRIORITY", "ACTION", "CONDITIONS", "ARN"],
         ResourceKind::ElbRules => &["PRIORITY", "ACTION", "CONDITIONS"],
         ResourceKind::Route53 => &["NAME", "TYPE", "TTL", "WEIGHT", "VALUE"],
+        ResourceKind::EksCluster => &["NAME"],
     };
     let mut table = Table::new();
     if !fit_terminal {
@@ -198,6 +200,7 @@ fn cell(row: &Value, kind: ResourceKind, column: &str, wide: bool) -> String {
         (ResourceKind::Route53, "TTL") => row.get("TTL"),
         (ResourceKind::Route53, "WEIGHT") => row.get("Weight"),
         (ResourceKind::Route53, "VALUE") => return route53_value(row),
+        (ResourceKind::EksCluster, "NAME") => row.get("Name"),
         _ => None,
     };
     value
