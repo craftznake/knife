@@ -7,6 +7,7 @@ use std::{
 };
 
 use crate::{
+    aliases::{self, Alias},
     error::{KnifeError, Result},
     fsutil,
 };
@@ -325,6 +326,52 @@ fn render_with_context(body: &str, source: &Path, context: &str) -> Result<Strin
     );
 
     Ok(serde_yaml::to_string(&value)?)
+}
+
+pub struct KubePin {
+    pub source: Option<PathBuf>,
+    pub current: Option<String>,
+    pub context: Option<String>,
+}
+
+pub fn resolve_kube(alias: &Alias, requested: Option<&str>) -> Result<KubePin> {
+    let Some(source) = alias.kubeconfig.clone() else {
+        if requested.is_some() {
+            return Err(format!(
+                "alias '{}' has no kubeconfig (expected {})",
+                alias.name,
+                aliases::kubeconfig_path_for(&alias.name).display()
+            )
+            .into());
+        }
+        return Ok(KubePin {
+            source: None,
+            current: None,
+            context: None,
+        });
+    };
+
+    let info = inspect(&source)?;
+    let context = match requested {
+        Some(name) => {
+            if !info.has_context(name) {
+                return Err(format!(
+                    "context '{name}' not found in {} (available: {})",
+                    source.display(),
+                    info.contexts.join(", ")
+                )
+                .into());
+            }
+            Some(name.to_string())
+        }
+        None => info.current_context.clone(),
+    };
+
+    Ok(KubePin {
+        source: Some(source),
+        current: info.current_context,
+        context,
+    })
 }
 
 #[cfg(test)]

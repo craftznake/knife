@@ -5,7 +5,10 @@
 //! `~/.kube/conf.d/<alias>.yaml`. That layout is the registry: adding a file
 //! registers an alias.
 
-use crate::{error::KnifeError, paths};
+use crate::{
+    error::{KnifeError, Result},
+    paths,
+};
 use std::{
     collections::BTreeSet,
     env, fs,
@@ -13,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alias {
     pub name: String,
     /// `~/.aws/conf.d/<name>.conf` when the file exists.
@@ -91,11 +94,16 @@ pub fn valid_name(name: &str) -> bool {
         && !name.contains(['/', '\\', '\0'])
 }
 
-fn file_stem(path: &Path) -> Option<String> {
+fn file_stem(path: &Path) -> Result<String> {
     path.file_stem()
         .and_then(|stem| stem.to_str())
         .filter(|stem| valid_name(stem))
         .map(str::to_owned)
+        .ok_or(KnifeError::NotFound {
+            kind: "file_stem",
+            name: path.display().to_string(),
+            hint: None,
+        })
 }
 
 /// All registered aliases, sorted by name.
@@ -114,7 +122,7 @@ fn list_from(aws_dir: &Path, kube_dir: &Path) -> Vec<Alias> {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|ext| ext.to_str()) == Some("conf")
-                && let Some(name) = file_stem(&path)
+                && let Ok(name) = file_stem(&path)
             {
                 names.insert(name);
             }
@@ -127,7 +135,7 @@ fn list_from(aws_dir: &Path, kube_dir: &Path) -> Vec<Alias> {
             if matches!(
                 path.extension().and_then(|ext| ext.to_str()),
                 Some("yaml" | "yml")
-            ) && let Some(name) = file_stem(&path)
+            ) && let Ok(name) = file_stem(&path)
             {
                 names.insert(name);
             }
@@ -140,7 +148,7 @@ fn list_from(aws_dir: &Path, kube_dir: &Path) -> Vec<Alias> {
         .collect();
 
     if aliases.is_empty()
-        && let Some(alias) = legacy_alias()
+        && let Ok(alias) = legacy_alias()
     {
         aliases.push(alias);
     }
@@ -165,41 +173,61 @@ fn alias_from_dirs(name: &str, aws_dir: &Path, kube_dir: &Path) -> Alias {
     }
 }
 
-fn legacy_alias() -> Option<Alias> {
+fn legacy_alias() -> Result<Alias> {
     let config = paths::aws_config_file();
-    config.is_file().then(|| Alias {
-        name: "default".to_string(),
-        aws_config: Some(config),
-        kubeconfig: None,
+    if config.is_file() {
+        return Ok(Alias {
+            name: "default".to_string(),
+            aws_config: Some(config),
+            kubeconfig: None,
+        });
+    };
+    Err(KnifeError::NotFound {
+        kind: "alias",
+        name: "default".into(),
+        hint: None,
     })
 }
 
-pub fn find(name: &str) -> Option<Alias> {
+pub fn find(name: &str) -> Result<Alias> {
     let name = name.trim();
     if !valid_name(name) {
-        return None;
+        return Err(KnifeError::InvalidInput("invalid alias name".into()));
     }
     let alias = alias_from_dirs(name, &paths::aws_alias_dir(), &paths::kube_alias_dir());
     if alias.has_aws_config() || alias.has_kubeconfig() {
-        return Some(alias);
+        return Ok(alias);
     }
     if name == "default" {
         return legacy_alias();
     }
-    None
+    Err(KnifeError::NotFound {
+        kind: "alias",
+        name: name.into(),
+        hint: None,
+    })
 }
 
-/// Alias pinned in this shell, if any.
+/// Alias pinned in this shell (`KNIFE_ALIAS`, else `AWS_CONFIG_FILE`), if any.
+///
+/// Not being pinned is a normal state - `knife prompt` and `knife login` run
+/// outside a session all the time - so this is an `Option`. Callers that need
+/// the alias to exist use [`find`], which carries the error.
 pub fn current() -> Option<Alias> {
     if let Ok(name) = env::var("KNIFE_ALIAS")
-        && let Some(alias) = find(&name)
+        && let Ok(alias) = find(&name)
     {
         return Some(alias);
     }
 
-    let config = env::var_os("AWS_CONFIG_FILE").map(PathBuf::from)?;
-    let name = file_stem(&config)?;
-    find(&name)
+    let config = PathBuf::from(env::var_os("AWS_CONFIG_FILE")?);
+    let name = file_stem(&config).ok()?;
+    find(&name).ok()
+}
+
+/// Name of the alias pinned in this shell, for callers that only need that.
+pub fn current_name() -> Option<String> {
+    current().map(|alias| alias.name)
 }
 
 #[cfg(test)]

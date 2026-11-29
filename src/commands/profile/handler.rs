@@ -142,7 +142,7 @@ fn add(args: Add) -> Result<()> {
     } else {
         println!("{}", render(&added));
     }
-    eprintln!("start a shell with `knife login --alias {alias}`");
+    eprintln!("start a shell with `knife login {alias}`");
     Ok(())
 }
 

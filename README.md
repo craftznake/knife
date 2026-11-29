@@ -78,7 +78,6 @@ knife login                    # pick from every profile, alias comes along
 knife login grab-stg-mesh      # profile; its alias is inferred
 knife login grab-stg           # profile `grab-stg`, else alias fallback
 knife login grab               # unambiguous prefix is enough
-knife login --alias grab-stg   # scope the picker to one alias
 # pin a non-default kube context
 knife login grab-stg-mesh --context <kube-context>
 ```
@@ -132,9 +131,8 @@ Non-interactive use stays scriptable: when stdin is not a TTY (or with
 instead of execing a shell.
 
 ```bash
-knife login --alias grab-stg --no-shell
-knife login --profile grab-stg-mesh --no-shell
-knife login --alias grab-stg --shell zsh
+knife login grab-stg-mesh --no-shell         # alias/profile/region as JSON
+knife login grab-stg-mesh --shell zsh
 knife session ls                            # live pinned sessions
 knife session ls --json                     # machine-readable
 ```

@@ -51,7 +51,7 @@ impl Context {
     fn read_env() -> Self {
         let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         Self {
-            alias: aliases::current().map(|alias| alias.name),
+            alias: aliases::current_name(),
             profile: env("AWS_PROFILE").or_else(|| env("AWS_DEFAULT_PROFILE")),
             session: env("KNIFE_SESSION_ID"),
             ..Default::default()

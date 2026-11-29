@@ -7,10 +7,15 @@
 use ini::{ini, inistr};
 use std::{
     fs,
+    io::IsTerminal,
     path::{Path, PathBuf},
 };
 
-use crate::error::Result;
+use crate::{
+    aliases::{self, Alias},
+    commands::picker,
+    error::{KnifeError, Result},
+};
 
 /// How long before expiry a cached SSO token is considered unusable.
 const TOKEN_EXPIRY_SKEW_SECS: i64 = 60;
@@ -113,9 +118,8 @@ pub fn sso_profiles_from(path: &Path) -> Result<Vec<SsoProfile>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AliasProfile {
     pub name: String,
-    pub alias: String,
-    /// `~/.aws/conf.d/<alias>.conf` (or the legacy `~/.aws/config`).
-    pub config: PathBuf,
+    /// The alias that owns this profile, paths included.
+    pub alias: Alias,
     pub account: Option<String>,
     pub role: Option<String>,
     pub region: Option<String>,
@@ -124,48 +128,34 @@ pub struct AliasProfile {
 /// Every SSO profile in the given aliases, sorted by profile then alias.
 ///
 /// Pure over its input so the picker and the tests share one ordering.
-pub fn sso_profiles_by_alias(aliases: &[crate::aliases::Alias]) -> Vec<AliasProfile> {
+pub fn sso_profiles_by_alias(aliases: &[Alias]) -> Vec<AliasProfile> {
     let mut profiles: Vec<AliasProfile> = aliases
         .iter()
         .filter_map(|alias| alias.aws_config.as_ref().map(|config| (alias, config)))
         .flat_map(|(alias, config)| {
-            let alias = alias.name.clone();
             sso_profiles_from(config)
                 .unwrap_or_default()
                 .into_iter()
                 .map(move |profile| AliasProfile {
                     name: profile.name,
                     alias: alias.clone(),
-                    config: config.clone(),
                     account: Some(profile.account_id).filter(|id| id != "unknown"),
                     role: Some(profile.role_name).filter(|role| role != "unknown"),
                     region: profile.region,
                 })
         })
         .collect();
-    profiles.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.alias.cmp(&b.alias)));
+    profiles.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| a.alias.name.cmp(&b.alias.name))
+    });
     profiles
 }
 
 /// Every SSO profile registered under the alias directories.
 pub fn sso_profiles_across_aliases() -> Vec<AliasProfile> {
     sso_profiles_by_alias(&crate::aliases::list())
-}
-
-/// Shell completion for profile names across every alias config.
-///
-/// Offline on purpose: reads `conf.d/*.conf` only, so completion never starts
-/// an SSO round trip.
-pub fn profile_completer() -> clap_complete::ArgValueCompleter {
-    clap_complete::ArgValueCompleter::new(|current: &std::ffi::OsStr| {
-        use clap_complete::engine::CompletionCandidate;
-
-        let current = current.to_string_lossy();
-        profile_candidates(sso_profiles_across_aliases(), &current)
-            .into_iter()
-            .map(|(name, help)| CompletionCandidate::new(name).help(Some(help.into())))
-            .collect()
-    })
 }
 
 /// Completion for `knife login`'s positional: profiles first, then aliases.
@@ -204,8 +194,8 @@ fn profile_candidates(profiles: Vec<AliasProfile>, prefix: &str) -> Vec<(String,
         .filter(|profile| seen.insert(profile.name.clone()))
         .map(|profile| {
             let help = match &profile.account {
-                Some(account) => format!("{} · {account}", profile.alias),
-                None => profile.alias.clone(),
+                Some(account) => format!("{} · {account}", profile.alias.name),
+                None => profile.alias.name.clone(),
             };
             (profile.name, help)
         })
@@ -380,6 +370,233 @@ pub fn profile_region_from(path: &Path, profile_name: &str) -> Option<String> {
     None
 }
 
+/// Profiles declared under `query`, including non-SSO ones.
+///
+/// `sso_profiles_by_alias` is what the picker and completion use, but an
+/// explicit name can point at a static-key or `role_arn` profile; those still
+/// pin a valid environment, they just skip the `aws sso login` step.
+fn explicit_profiles_in(aliases: &[Alias], query: &str) -> Vec<AliasProfile> {
+    aliases
+        .iter()
+        .filter_map(|alias| {
+            let config = alias.aws_config.clone()?;
+            if !profile_exists(&config, query) {
+                return None;
+            }
+            Some(AliasProfile {
+                name: query.to_owned(),
+                alias: alias.clone(),
+                account: profile_account_id_from(&config, query),
+                role: None,
+                region: profile_region_from(&config, query),
+            })
+        })
+        .collect()
+}
+
+/// What the positional argument named.
+#[derive(Debug, PartialEq, Eq)]
+enum Match {
+    /// Exactly one profile owns the name.
+    One(AliasProfile),
+    /// Several profiles share the name or prefix; the picker decides.
+    Many(Vec<AliasProfile>),
+    /// The name is an alias; the profile still has to be picked.
+    Alias(String),
+    /// Nothing matched.
+    Nothing,
+}
+
+/// What the positional argument names, without picking anything yet.
+///
+/// A profile beats an alias with the same name, because profiles are what
+/// people type. Exact names win over prefixes, and several candidates are
+/// handed to the picker instead of guessing.
+fn match_target(
+    query: &str,
+    profiles: &[AliasProfile],
+    alias_names: &[String],
+    current_alias: Option<&str>,
+) -> Match {
+    let query = query.trim();
+    if query.is_empty() {
+        return Match::Nothing;
+    }
+
+    let exact: Vec<AliasProfile> = profiles
+        .iter()
+        .filter(|profile| profile.name == query)
+        .cloned()
+        .collect();
+    if !exact.is_empty() {
+        // The same profile name in several aliases: the pinned alias wins.
+        return narrow(exact, current_alias);
+    }
+
+    if alias_names.iter().any(|alias| alias == query) {
+        return Match::Alias(query.to_owned());
+    }
+
+    let prefixed: Vec<AliasProfile> = profiles
+        .iter()
+        .filter(|profile| profile.name.starts_with(query))
+        .cloned()
+        .collect();
+    if !prefixed.is_empty() {
+        // A prefix is already a guess, so show every candidate instead of
+        // silently preferring the pinned alias.
+        return narrow(prefixed, None);
+    }
+
+    let mut alias_prefixes = alias_names.iter().filter(|alias| alias.starts_with(query));
+    match (alias_prefixes.next(), alias_prefixes.next()) {
+        (Some(only), None) => Match::Alias(only.clone()),
+        _ => Match::Nothing,
+    }
+}
+
+/// One candidate, the pinned alias' candidate, or all of them.
+fn narrow(mut rows: Vec<AliasProfile>, preferred: Option<&str>) -> Match {
+    if rows.is_empty() {
+        return Match::Nothing;
+    }
+    if let [only] = rows.as_slice() {
+        return Match::One(only.clone());
+    }
+    if let Some(alias) = preferred
+        && let Some(index) = rows.iter().position(|row| row.alias.name == alias)
+    {
+        return Match::One(rows.swap_remove(index));
+    }
+    Match::Many(rows)
+}
+
+/// Use the current alias' entry, the only entry, or ask.
+fn resolve_explicit(
+    mut rows: Vec<AliasProfile>,
+    current_alias: Option<&str>,
+    prompt: &str,
+) -> Result<Option<AliasProfile>> {
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    if let [only] = rows.as_slice() {
+        return Ok(Some(only.clone()));
+    }
+    if let Some(current) = current_alias
+        && let Some(index) = rows.iter().position(|row| row.alias.name == current)
+    {
+        return Ok(Some(rows.swap_remove(index)));
+    }
+    Ok(Some(pick_profile(rows, prompt, current_alias)?))
+}
+
+/// Resolve a profile name or alias to `(alias, profile)`.
+///
+/// A blank or missing name opens the picker over every SSO profile. A name is
+/// matched by [`match_target`], with a non-SSO `[profile <name>]` section as
+/// the last resort; anything else is a `NotFound`, never a guess.
+pub fn resolve_profile(query: Option<&str>) -> Result<(Alias, String)> {
+    let all = aliases::list();
+    let current = aliases::current_name();
+    let profiles = sso_profiles_by_alias(&all);
+    let alias_names: Vec<String> = all
+        .iter()
+        .filter(|alias| alias.has_aws_config())
+        .map(|alias| alias.name.clone())
+        .collect();
+
+    let Some(query) = query.map(str::trim).filter(|query| !query.is_empty()) else {
+        let picked = pick_profile(profiles, "Select AWS profile", current.as_deref())?;
+        return Ok((picked.alias, picked.name));
+    };
+
+    // An exact `[profile <query>]` section that is not SSO (static keys,
+    // `role_arn`) is still a valid thing to pin. It has to be looked up here
+    // because `match_target` only sees the SSO list, and it must still beat an
+    // alias of the same name.
+    let explicit = explicit_profiles_in(&all, query);
+    let explicit_prompt = format!("Select AWS profile '{query}'");
+
+    match match_target(query, &profiles, &alias_names, current.as_deref()) {
+        Match::One(profile) => Ok((profile.alias, profile.name)),
+
+        Match::Many(rows) => {
+            let prompt = format!("Select AWS profile matching '{query}'");
+            let picked = pick_profile(rows, &prompt, current.as_deref())?;
+            Ok((picked.alias, picked.name))
+        }
+
+        Match::Alias(name) => {
+            if let Some(profile) = resolve_explicit(explicit, current.as_deref(), &explicit_prompt)?
+            {
+                return Ok((profile.alias, profile.name));
+            }
+            let alias = aliases::find(&name)?;
+            let rows = sso_profiles_by_alias(std::slice::from_ref(&alias));
+            let prompt = format!("Select AWS SSO profile ({name})");
+            let picked = pick_profile(rows, &prompt, current.as_deref())?;
+            Ok((alias, picked.name))
+        }
+
+        Match::Nothing => match resolve_explicit(explicit, current.as_deref(), &explicit_prompt)? {
+            Some(profile) => Ok((profile.alias, profile.name)),
+            None => Err(KnifeError::NotFound {
+                kind: "profile or alias",
+                name: query.to_owned(),
+                hint: Some("run `knife profile ls` to list profiles"),
+            }),
+        },
+    }
+}
+
+/// One fuzzy picker over every profile, with the owning alias in the label.
+///
+/// The alias is derived from the profile's config file, so the alias step the
+/// old two-picker flow required is gone.
+fn pick_profile(
+    mut profiles: Vec<AliasProfile>,
+    prompt: &str,
+    current_alias: Option<&str>,
+) -> Result<AliasProfile> {
+    if profiles.is_empty() {
+        return Err("no AWS SSO profiles found; add one with `knife profile add`".into());
+    }
+
+    if !std::io::stdin().is_terminal() {
+        return Err("interactive profile selection requires a TTY; pass a profile name".into());
+    }
+
+    let current_profile = std::env::var("AWS_PROFILE")
+        .ok()
+        .filter(|profile| !profile.is_empty());
+
+    // The pane's alias groups first, then alphabetical by profile.
+    profiles.sort_by(|a, b| {
+        let away = |profile: &AliasProfile| Some(profile.alias.name.as_str()) != current_alias;
+        away(a)
+            .cmp(&away(b))
+            .then_with(|| a.alias.name.cmp(&b.alias.name))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let default = profiles
+        .iter()
+        .position(|profile| Some(&profile.name) == current_profile.as_ref())
+        .unwrap_or(0);
+
+    let labels: Vec<String> = profiles
+        .iter()
+        .map(|profile| match &profile.account {
+            Some(account) => format!("{}  ({}, {account})", profile.name, profile.alias.name),
+            None => format!("{}  ({})", profile.name, profile.alias.name),
+        })
+        .collect();
+    match picker::pick(prompt, &labels, default)? {
+        Some(index) => Ok(profiles.swap_remove(index)),
+        None => Err(KnifeError::Cancelled),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -472,7 +689,7 @@ sso_region = us-east-1
         let profiles = sso_profiles_by_alias(&aliases);
         let names: Vec<(&str, &str)> = profiles
             .iter()
-            .map(|profile| (profile.name.as_str(), profile.alias.as_str()))
+            .map(|profile| (profile.name.as_str(), profile.alias.name.as_str()))
             .collect();
         assert_eq!(
             names,
@@ -483,7 +700,7 @@ sso_region = us-east-1
             ]
         );
         assert_eq!(profiles[0].account.as_deref(), Some("222222222222"));
-        assert_eq!(profiles[0].config, dr);
+        assert_eq!(profiles[0].alias.aws_config.as_ref(), Some(&dr));
         assert_eq!(profiles[1].role.as_deref(), Some("Admin"));
 
         let candidates = profile_candidates(profiles, "grab-stg");
@@ -516,5 +733,135 @@ sso_region = us-east-1
             Some("145023102554")
         );
         assert_eq!(account_from_arn("not-an-arn"), None);
+    }
+
+    /// Pure matching rules for the positional argument, kept here because this
+    /// is where [`match_target`] lives; the login command only consumes them.
+    fn profile(alias: &str, name: &str) -> AliasProfile {
+        AliasProfile {
+            name: name.to_owned(),
+            alias: Alias {
+                name: alias.to_owned(),
+                aws_config: Some(PathBuf::from("/dev/null")),
+                kubeconfig: None,
+            },
+            account: None,
+            role: None,
+            region: None,
+        }
+    }
+
+    fn alias_names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn profile_beats_alias_with_the_same_name() {
+        let profiles = vec![
+            profile("grab-stg", "grab-stg"),
+            profile("grab-stg", "grab-stg-mesh"),
+        ];
+        assert_eq!(
+            match_target("grab-stg", &profiles, &alias_names(&["grab-stg"]), None),
+            Match::One(profile("grab-stg", "grab-stg"))
+        );
+    }
+
+    #[test]
+    fn alias_is_used_when_no_profile_matches() {
+        let profiles = vec![profile("craftznake", "craftznake-prod")];
+        assert_eq!(
+            match_target("craftznake", &profiles, &alias_names(&["craftznake"]), None),
+            Match::Alias("craftznake".into())
+        );
+    }
+
+    #[test]
+    fn unique_prefix_resolves_to_the_profile() {
+        let profiles = vec![profile("grab-stg", "grab-stg-mesh")];
+        assert_eq!(
+            match_target("grab-stg-m", &profiles, &alias_names(&["grab-stg"]), None),
+            Match::One(profile("grab-stg", "grab-stg-mesh"))
+        );
+    }
+
+    #[test]
+    fn ambiguous_prefix_lists_candidates_for_the_picker() {
+        let profiles = vec![profile("grab-stg", "grab-stg"), profile("dr", "grab-dr")];
+        assert_eq!(
+            match_target("grab", &profiles, &alias_names(&["grab-stg", "dr"]), None),
+            Match::Many(vec![
+                profile("grab-stg", "grab-stg"),
+                profile("dr", "grab-dr")
+            ])
+        );
+    }
+
+    #[test]
+    fn a_pinned_alias_is_not_preferred_over_an_ambiguous_prefix() {
+        let profiles = vec![profile("grab-stg", "grab-stg"), profile("dr", "grab-dr")];
+        assert_eq!(
+            match_target(
+                "grab",
+                &profiles,
+                &alias_names(&["grab-stg", "dr"]),
+                Some("grab-stg")
+            ),
+            Match::Many(vec![
+                profile("grab-stg", "grab-stg"),
+                profile("dr", "grab-dr")
+            ])
+        );
+    }
+
+    #[test]
+    fn current_alias_wins_when_a_profile_name_exists_in_several() {
+        let profiles = vec![profile("other", "shared"), profile("grab-stg", "shared")];
+        assert_eq!(
+            match_target(
+                "shared",
+                &profiles,
+                &alias_names(&["other", "grab-stg"]),
+                Some("grab-stg")
+            ),
+            Match::One(profile("grab-stg", "shared"))
+        );
+    }
+
+    #[test]
+    fn unknown_query_is_not_guessed() {
+        let profiles = vec![profile("grab-stg", "grab-stg-mesh")];
+        assert_eq!(
+            match_target("nope", &profiles, &alias_names(&["grab-stg"]), None),
+            Match::Nothing
+        );
+    }
+
+    #[test]
+    fn explicit_non_sso_profile_still_resolves() {
+        let dir = std::env::temp_dir().join(format!("knife-profile-static-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("grab-stg.conf");
+        std::fs::write(
+            &config,
+            "[profile grab-stg-static]\nregion = ap-southeast-1\n",
+        )
+        .unwrap();
+        let aliases = vec![Alias {
+            name: "grab-stg".into(),
+            aws_config: Some(config.clone()),
+            kubeconfig: None,
+        }];
+
+        // Not an SSO profile, so the picker/completer list leaves it out.
+        assert!(sso_profiles_by_alias(&aliases).is_empty());
+
+        let rows = explicit_profiles_in(&aliases, "grab-stg-static");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].alias.name, "grab-stg");
+        assert_eq!(rows[0].region.as_deref(), Some("ap-southeast-1"));
+        assert!(explicit_profiles_in(&aliases, "missing").is_empty());
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
